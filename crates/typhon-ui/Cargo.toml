@@ -1,0 +1,12 @@
+[package]
+name = "typhon-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+gtk4.workspace = true
+libadwaita.workspace = true
+typhon-core = { path = "../typhon-core" }
+typhon-firmware = { path = "../typhon-firmware" }
+typhon-widgets = { path = "../typhon-widgets" }

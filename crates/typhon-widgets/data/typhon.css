@@ -1,0 +1,1014 @@
+/* Typhon stylesheet, derived from design/style.css.
+ *
+ * The colour tokens are not here: style.rs prepends them for the theme in use, so this file must only refer to them by
+ * name (@bg, @panel, @ok, ...). tests in style.rs run it through GTK's parser. */
+
+/* libadwaita names */
+@define-color window_bg_color @bg;
+@define-color window_fg_color @text;
+@define-color view_bg_color @bg;
+@define-color view_fg_color @text;
+@define-color headerbar_bg_color @panel;
+@define-color headerbar_fg_color @text;
+@define-color headerbar_border_color @line;
+@define-color headerbar_backdrop_color @panel;
+@define-color headerbar_shade_color transparent;
+@define-color sidebar_bg_color @panel;
+@define-color sidebar_fg_color @text;
+@define-color sidebar_backdrop_color @panel;
+@define-color sidebar_border_color @line;
+@define-color sidebar_shade_color transparent;
+@define-color card_bg_color @panel;
+@define-color card_fg_color @text;
+@define-color card_shade_color transparent;
+@define-color dialog_bg_color @panel;
+@define-color dialog_fg_color @text;
+@define-color popover_bg_color @raised;
+@define-color popover_fg_color @text;
+@define-color popover_shade_color transparent;
+@define-color shade_color transparent;
+@define-color accent_color @accent;
+@define-color accent_bg_color @accent;
+@define-color accent_fg_color @on_accent;
+@define-color success_color @ok;
+@define-color success_bg_color @ok;
+@define-color success_fg_color @on_ok;
+@define-color warning_color @warn;
+@define-color warning_bg_color @warn;
+@define-color warning_fg_color @on_warn;
+@define-color error_color @danger;
+@define-color error_bg_color @danger;
+@define-color error_fg_color @on_danger;
+@define-color destructive_color @danger;
+@define-color destructive_bg_color @danger;
+@define-color destructive_fg_color @on_danger;
+
+/* ==========================================================================
+   Base Surfaces & Controls (32px Minimum Targets)
+   ========================================================================== */
+
+window,
+.background {
+  background-color: @bg;
+  color: @text;
+}
+
+separator {
+  background-color: @line;
+  min-width: 1px;
+  min-height: 1px;
+}
+
+button,
+togglebutton,
+menubutton > button,
+dropdown > button {
+  min-height: 32px;
+  min-width: 32px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background-color: @raised;
+  background-image: none;
+  color: @text;
+  border: 1px solid @line;
+  box-shadow: none;
+  font-weight: 600;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
+}
+
+button:hover,
+togglebutton:hover,
+menubutton > button:hover,
+dropdown > button:hover {
+  background-color: mix(@raised, @text, 0.08);
+  border-color: @dim;
+}
+
+button:active,
+togglebutton:active,
+menubutton > button:active,
+dropdown > button:active {
+  background-color: mix(@raised, @accent, 0.20);
+  border-color: @accent;
+}
+
+button:checked,
+togglebutton:checked,
+menubutton > button:checked,
+dropdown > button:checked {
+  background-color: alpha(@accent, 0.18);
+  color: @accent;
+  border-color: @accent;
+}
+
+button:disabled,
+togglebutton:disabled,
+menubutton > button:disabled,
+dropdown > button:disabled {
+  opacity: 0.45;
+}
+
+button:focus-visible,
+togglebutton:focus-visible,
+menubutton > button:focus-visible,
+dropdown > button:focus-visible,
+entry:focus-visible,
+spinbutton:focus-visible,
+switch:focus-visible,
+checkbutton:focus-visible,
+radiobutton:focus-visible,
+scale:focus-visible,
+row:focus-visible {
+  outline: 2px solid @accent;
+  outline-offset: 2px;
+}
+
+button.flat,
+togglebutton.flat,
+menubutton.flat > button {
+  background-color: transparent;
+  border-color: transparent;
+}
+
+button.flat:hover,
+togglebutton.flat:hover,
+menubutton.flat > button:hover {
+  background-color: @raised;
+  border-color: @line;
+}
+
+button.suggested-action {
+  background-color: @accent;
+  color: @on_accent;
+  border-color: @accent;
+}
+
+button.suggested-action:hover {
+  background-color: mix(@accent, @text, 0.10);
+  border-color: mix(@accent, @text, 0.10);
+}
+
+entry,
+spinbutton {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background-color: @bg;
+  background-image: none;
+  color: @text;
+  caret-color: @accent;
+  border: 1px solid @line;
+  box-shadow: none;
+}
+
+spinbutton {
+  padding: 0;
+  font-feature-settings: "tnum" 1;
+}
+
+spinbutton > text {
+  min-height: 32px;
+  padding: 0 8px;
+  font-feature-settings: "tnum" 1;
+}
+
+spinbutton > button {
+  min-height: 32px;
+  min-width: 32px;
+  border: none;
+  border-left: 1px solid @line;
+  border-radius: 0;
+  background-color: @raised;
+}
+
+spinbutton > button:last-child {
+  border-radius: 0 5px 5px 0;
+}
+
+entry:focus-within,
+spinbutton:focus-within {
+  border-color: @accent;
+}
+
+switch {
+  min-height: 32px;
+  min-width: 52px;
+  border-radius: 9999px;
+  background-color: @raised;
+  border: 1px solid @line;
+  box-shadow: none;
+}
+
+switch:checked {
+  background-color: @accent;
+  border-color: @accent;
+}
+
+switch > slider {
+  min-width: 24px;
+  min-height: 24px;
+  margin: 3px;
+  border-radius: 9999px;
+  background-color: @text;
+  box-shadow: none;
+}
+
+switch:checked > slider {
+  background-color: @on_accent;
+}
+
+checkbutton,
+radiobutton {
+  min-height: 32px;
+  padding: 2px 4px;
+  color: @text;
+}
+
+checkbutton > check,
+radiobutton > radio {
+  min-width: 20px;
+  min-height: 20px;
+  background-color: @bg;
+  border: 1px solid @dim;
+  box-shadow: none;
+}
+
+checkbutton > check:checked,
+radiobutton > radio:checked {
+  background-color: @accent;
+  border-color: @accent;
+  color: @on_accent;
+}
+
+scale {
+  min-height: 32px;
+}
+
+scale trough {
+  min-height: 6px;
+  border-radius: 3px;
+  background-color: @raised;
+  border: 1px solid @line;
+}
+
+scale highlight {
+  border-radius: 3px;
+  background-color: @accent;
+}
+
+scale slider {
+  min-width: 20px;
+  min-height: 20px;
+  border-radius: 9999px;
+  background-color: @text;
+  border: 1px solid @line;
+  box-shadow: none;
+}
+
+progressbar trough,
+levelbar trough {
+  min-height: 8px;
+  border-radius: 4px;
+  background-color: @raised;
+  border: 1px solid @line;
+}
+
+progressbar progress,
+levelbar block.filled {
+  min-height: 8px;
+  border-radius: 3px;
+  background-color: @accent;
+}
+
+levelbar block.filled.high {
+  background-color: @ok;
+}
+
+levelbar block.filled.low {
+  background-color: @warn;
+}
+
+levelbar block.filled.empty {
+  background-color: @danger;
+}
+
+notebook > header,
+tabbar {
+  background-color: @panel;
+  border-bottom: 1px solid @line;
+}
+
+notebook > header > tabs > tab,
+tabbar tab {
+  min-height: 32px;
+  padding: 4px 12px;
+  color: @dim;
+  border-bottom: 2px solid transparent;
+  background-color: transparent;
+}
+
+notebook > header > tabs > tab:hover,
+tabbar tab:hover {
+  color: @text;
+  background-color: @raised;
+}
+
+notebook > header > tabs > tab:checked,
+tabbar tab:selected {
+  color: @accent;
+  border-bottom: 2px solid @accent;
+  background-color: transparent;
+}
+
+popover > contents {
+  background-color: @raised;
+  color: @text;
+  border: 1px solid @line;
+  border-radius: 8px;
+  padding: 8px;
+  box-shadow: none;
+}
+
+tooltip,
+tooltip.background {
+  background-color: @raised;
+  color: @text;
+  border: 1px solid @line;
+  border-radius: 6px;
+  padding: 4px 8px;
+  box-shadow: none;
+}
+
+scrollbar {
+  background-color: transparent;
+}
+
+scrollbar slider {
+  min-width: 6px;
+  min-height: 28px;
+  margin: 2px;
+  border-radius: 3px;
+  background-color: @line;
+}
+
+scrollbar slider:hover {
+  background-color: @dim;
+}
+
+/* ==========================================================================
+   Semantic Utility Classes
+   ========================================================================== */
+
+.ok {
+  color: @ok;
+}
+
+.warn {
+  color: @warn;
+}
+
+.danger {
+  color: @danger;
+}
+
+.dim {
+  color: @dim;
+}
+
+/* ==========================================================================
+   Persistent Top Bar & Status Chips
+   ========================================================================== */
+
+.topbar,
+headerbar.topbar {
+  background-color: @panel;
+  background-image: none;
+  color: @text;
+  border-bottom: 1px solid @line;
+  box-shadow: none;
+  min-height: 48px;
+  padding: 6px 10px;
+}
+
+.topbar separator {
+  background-color: @line;
+  margin: 4px 4px;
+}
+
+.status-chip {
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background-color: @raised;
+  background-image: none;
+  color: @text;
+  border: 1px solid @line;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 600;
+  font-feature-settings: "tnum" 1;
+}
+
+button.status-chip:hover,
+menubutton.status-chip > button:hover {
+  background-color: mix(@raised, @text, 0.08);
+  border-color: @dim;
+}
+
+.status-chip.ok {
+  background-color: alpha(@ok, 0.14);
+  color: @ok;
+  border-color: alpha(@ok, 0.55);
+}
+
+.status-chip.warn {
+  background-color: alpha(@warn, 0.16);
+  color: @warn;
+  border-color: alpha(@warn, 0.65);
+}
+
+.status-chip.danger {
+  background-color: alpha(@danger, 0.16);
+  color: @danger;
+  border-color: alpha(@danger, 0.70);
+}
+
+.status-chip.dim {
+  background-color: @bg;
+  color: @dim;
+  border-color: @line;
+}
+
+.status-chip .instrument-label {
+  font-size: 10px;
+}
+
+.status-chip .instrument-value {
+  font-size: 13px;
+}
+
+/* ==========================================================================
+   Left Navigation Rail
+   ========================================================================== */
+
+.nav-rail {
+  background-color: @panel;
+  border-right: 1px solid @line;
+  padding: 6px;
+}
+
+.nav-rail button,
+.nav-rail togglebutton,
+.nav-rail row {
+  min-height: 40px;
+  min-width: 44px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background-color: transparent;
+  background-image: none;
+  color: @dim;
+  border: 1px solid transparent;
+  border-left: 3px solid transparent;
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.nav-rail button:hover,
+.nav-rail togglebutton:hover,
+.nav-rail row:hover {
+  background-color: @raised;
+  color: @text;
+  border-color: transparent;
+  border-left-color: @line;
+}
+
+.nav-rail button:checked,
+.nav-rail togglebutton:checked,
+.nav-rail row:selected {
+  background-color: alpha(@accent, 0.14);
+  color: @accent;
+  border-color: alpha(@accent, 0.35);
+  border-left: 3px solid @accent;
+}
+
+/* ==========================================================================
+   Panels & Map Overlays
+   ========================================================================== */
+
+.panel {
+  background-color: @panel;
+  color: @text;
+  border: 1px solid @line;
+  border-radius: 8px;
+  padding: 10px;
+  box-shadow: none;
+}
+
+.panel .panel {
+  background-color: @raised;
+}
+
+.map-overlay {
+  background-color: @map_overlay_bg;
+  color: @text;
+  border: 1px solid @line;
+  border-radius: 8px;
+  padding: 8px;
+  box-shadow: none;
+}
+
+.map-overlay button,
+.map-overlay togglebutton {
+  min-height: 36px;
+  min-width: 36px;
+}
+
+/* ==========================================================================
+   Telemetry Instruments (Tabular Numerals)
+   ========================================================================== */
+
+.instrument-value {
+  color: @text;
+  font-family: "JetBrains Mono", "Adwaita Mono", monospace;
+  font-size: 22px;
+  font-weight: 600;
+  font-feature-settings: "tnum" 1;
+}
+
+.instrument-value.ok {
+  color: @ok;
+}
+
+.instrument-value.warn {
+  color: @warn;
+}
+
+.instrument-value.danger {
+  color: @danger;
+}
+
+.instrument-value.dim {
+  color: @dim;
+}
+
+.instrument-label {
+  color: @dim;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+/* ==========================================================================
+   Command Buttons — 40px Minimum Targets & Hold Confirmation
+   ========================================================================== */
+
+.action-button {
+  min-height: 40px;
+  min-width: 40px;
+  padding: 8px 14px;
+  border-radius: 6px;
+  background-color: @raised;
+  background-image: none;
+  color: @text;
+  border: 1px solid @line;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.action-button:hover {
+  background-color: mix(@raised, @text, 0.08);
+  border-color: @dim;
+}
+
+.action-button:active {
+  background-color: mix(@raised, @accent, 0.22);
+  border-color: @accent;
+}
+
+.action-button:checked,
+.action-button.suggested-action {
+  background-color: @accent;
+  color: @on_accent;
+  border-color: @accent;
+}
+
+.action-button.ok {
+  background-color: alpha(@ok, 0.14);
+  color: @ok;
+  border-color: alpha(@ok, 0.65);
+}
+
+.action-button.ok:hover {
+  background-color: alpha(@ok, 0.22);
+  border-color: @ok;
+}
+
+.action-button.warn {
+  background-color: alpha(@warn, 0.16);
+  color: @warn;
+  border-color: alpha(@warn, 0.65);
+}
+
+.action-button.warn:hover {
+  background-color: alpha(@warn, 0.24);
+  border-color: @warn;
+}
+
+.action-button:disabled {
+  opacity: 0.45;
+}
+
+.danger-action {
+  min-height: 40px;
+  min-width: 40px;
+  padding: 8px 14px;
+  border-radius: 6px;
+  background-color: alpha(@danger, 0.14);
+  background-image: none;
+  color: @danger;
+  border: 2px solid @danger;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.danger-action:hover {
+  background-color: alpha(@danger, 0.24);
+  color: @danger;
+  border-color: @danger;
+}
+
+.danger-action:active,
+.danger-action:checked {
+  background-color: @danger;
+  color: @on_danger;
+  border-color: @danger;
+}
+
+.danger-action:focus-visible {
+  outline: 2px solid @danger;
+  outline-offset: 2px;
+}
+
+.danger-action:disabled {
+  opacity: 0.45;
+}
+
+.hold-button {
+  min-height: 44px;
+  min-width: 40px;
+  padding: 8px 16px;
+  border-radius: 6px;
+  background-color: alpha(@warn, 0.14);
+  background-image: none;
+  color: @warn;
+  border: 2px solid @warn;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 700;
+  font-feature-settings: "tnum" 1;
+}
+
+.hold-button:hover {
+  background-color: alpha(@warn, 0.22);
+  border-color: @warn;
+}
+
+.hold-button:active {
+  background-color: alpha(@warn, 0.34);
+  border-color: @warn;
+}
+
+.hold-button.ok {
+  background-color: alpha(@ok, 0.14);
+  color: @ok;
+  border-color: @ok;
+}
+
+.hold-button.ok:hover {
+  background-color: alpha(@ok, 0.22);
+}
+
+.hold-button.ok:active {
+  background-color: alpha(@ok, 0.34);
+}
+
+.hold-button.danger-action {
+  background-color: alpha(@danger, 0.14);
+  color: @danger;
+  border: 2px solid @danger;
+}
+
+.hold-button.danger-action:hover {
+  background-color: alpha(@danger, 0.24);
+}
+
+.hold-button.danger-action:active {
+  background-color: alpha(@danger, 0.36);
+  color: @danger;
+}
+
+.hold-button progressbar trough {
+  min-height: 4px;
+  background-color: alpha(@line, 0.6);
+  border: none;
+  border-radius: 2px;
+}
+
+.hold-button progressbar progress {
+  min-height: 4px;
+  background-color: @warn;
+  border-radius: 2px;
+}
+
+.hold-button.ok progressbar progress {
+  background-color: @ok;
+}
+
+.hold-button.danger-action progressbar progress {
+  background-color: @danger;
+}
+
+.hold-button:disabled {
+  opacity: 0.45;
+}
+
+/* ==========================================================================
+   Message List & Severity States
+   ========================================================================== */
+
+.message-list {
+  background-color: @bg;
+  color: @text;
+  border: 1px solid @line;
+  border-radius: 6px;
+  font-size: 13px;
+  font-feature-settings: "tnum" 1;
+}
+
+.message-list row {
+  min-height: 32px;
+  padding: 6px 10px;
+  border-bottom: 1px solid @line;
+  border-left: 3px solid transparent;
+  background-color: transparent;
+}
+
+.message-list row:last-child {
+  border-bottom: none;
+}
+
+.message-list row:hover {
+  background-color: @raised;
+}
+
+.message-list row:selected {
+  background-color: alpha(@accent, 0.16);
+  color: @text;
+}
+
+.severity-error {
+  color: @danger;
+}
+
+.severity-warning {
+  color: @warn;
+}
+
+.severity-info {
+  color: @text;
+}
+
+row.severity-error,
+box.severity-error {
+  background-color: alpha(@danger, 0.10);
+  border-left: 3px solid @danger;
+  color: @text;
+}
+
+row.severity-warning,
+box.severity-warning {
+  background-color: alpha(@warn, 0.10);
+  border-left: 3px solid @warn;
+  color: @text;
+}
+
+row.severity-info,
+box.severity-info {
+  background-color: transparent;
+  border-left: 3px solid @accent;
+  color: @text;
+}
+
+/* ==========================================================================
+   Parameters View — Staged Edits & Diff Highlight
+   ========================================================================== */
+
+.param-changed {
+  background-color: alpha(@warn, 0.12);
+  border-left: 3px solid @warn;
+  font-feature-settings: "tnum" 1;
+}
+
+entry.param-changed,
+spinbutton.param-changed {
+  background-color: alpha(@warn, 0.10);
+  border: 1px solid @warn;
+  color: @text;
+}
+
+label.param-changed {
+  background-color: transparent;
+  border-left: none;
+  color: @warn;
+  font-weight: 700;
+}
+
+.staged-bar {
+  background-color: @raised;
+  color: @text;
+  border-top: 2px solid @warn;
+  border-bottom: 1px solid @line;
+  padding: 8px 12px;
+  min-height: 48px;
+  font-size: 13px;
+  font-weight: 600;
+  font-feature-settings: "tnum" 1;
+}
+
+/* ==========================================================================
+   Mission Table (Plan View)
+   ========================================================================== */
+
+.mission-table {
+  background-color: @bg;
+  color: @text;
+  border: 1px solid @line;
+  border-radius: 6px;
+  font-size: 13px;
+  font-feature-settings: "tnum" 1;
+}
+
+columnview.mission-table > header > button {
+  min-height: 32px;
+  padding: 4px 10px;
+  background-color: @panel;
+  color: @dim;
+  border: none;
+  border-bottom: 1px solid @line;
+  border-right: 1px solid @line;
+  border-radius: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+columnview.mission-table > header > button:last-child {
+  border-right: none;
+}
+
+columnview.mission-table > listview > row,
+.mission-table row {
+  min-height: 36px;
+  padding: 4px 8px;
+  background-color: @bg;
+  color: @text;
+  border-bottom: 1px solid @line;
+  border-left: 3px solid transparent;
+}
+
+columnview.mission-table > listview > row:hover,
+.mission-table row:hover {
+  background-color: @raised;
+}
+
+columnview.mission-table > listview > row:selected,
+.mission-table row:selected {
+  background-color: alpha(@accent, 0.16);
+  color: @text;
+  border-left: 3px solid @accent;
+}
+
+.mission-table cell {
+  padding: 4px 8px;
+}
+
+.mission-table entry,
+.mission-table spinbutton,
+.mission-table dropdown > button {
+  min-height: 32px;
+}
+
+/* ==========================================================================
+   Empty State
+   ========================================================================== */
+
+.empty-state {
+  background-color: transparent;
+  color: @dim;
+  padding: 24px;
+}
+
+.empty-state image {
+  color: @dim;
+  opacity: 0.65;
+  margin-bottom: 8px;
+}
+
+.empty-state label {
+  color: @dim;
+}
+
+.empty-state button label {
+  color: inherit;
+}
+
+.empty-state .title,
+.empty-state .heading {
+  color: @text;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   Link Lost / Stale Telemetry State
+   ========================================================================== */
+
+.link-lost {
+  background-color: alpha(@danger, 0.14);
+  color: @danger;
+  border: 1px solid @danger;
+}
+
+.topbar.link-lost,
+headerbar.topbar.link-lost {
+  background-color: mix(@panel, @danger, 0.18);
+  color: @text;
+  border: none;
+  border-bottom: 2px solid @danger;
+}
+
+.status-chip.link-lost {
+  background-color: @danger;
+  color: @on_danger;
+  border-color: @danger;
+  font-weight: 700;
+}
+
+.panel.link-lost,
+.map-overlay.link-lost {
+  background-color: @panel;
+  color: @text;
+  border: 2px solid @danger;
+}
+
+.link-lost .instrument-value {
+  color: @dim;
+}
+
+/* ==========================================================================
+   Typhon widgets
+   ========================================================================== */
+
+/* The button draws its own text and progress to its edges. */
+holdbutton.hold-button {
+  padding: 0;
+}
+
+holdbutton.hold-button:focus-visible {
+  outline: 2px solid @accent;
+  outline-offset: 2px;
+}
+
+.status-chip .chip-label {
+  color: @text;
+  font-weight: 400;
+}
+
+.status-chip.stale .chip-value {
+  text-decoration-line: line-through;
+}
+
+.plot-legend button {
+  min-height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 400;
+  background-color: @panel;
+  color: @text;
+  border-color: @line;
+}
+
+.plot-legend button:not(:checked) {
+  background-color: transparent;
+  color: @dim;
+}
+
+.plot-canvas:focus-visible {
+  outline: 2px solid @accent;
+  outline-offset: -2px;
+}

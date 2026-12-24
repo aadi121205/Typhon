@@ -1,0 +1,31 @@
+.plan-bar { background-color: @panel; border-bottom: 1px solid @line; padding: 4px 8px; }
+.plan-bar button, .plan-bar menubutton > button { min-height: 28px; padding: 2px 10px; }
+.plan-bar menubutton { padding: 0; }
+.plan-foot { background-color: @panel; border-top: 1px solid @line; padding: 0 8px; min-height: 30px; font-size: 12px; }
+.plan-foot button, .plan-foot menubutton > button { min-height: 24px; padding: 0 8px; background: none; border-color: transparent; font-weight: 400; font-size: 12px; }
+.plan-foot button:checked { color: @accent; background-color: alpha(@accent, 0.14); }
+.plan-side { background-color: @panel; border-left: 1px solid @line; }
+.plan-side entry { min-height: 28px; padding: 0 8px; }
+.plan-side dropdown > button { min-height: 28px; padding: 0 8px; font-weight: 400; }
+.plan-side button { min-height: 28px; padding: 2px 10px; }
+.plan-side checkbutton { min-height: 28px; padding-left: 0; margin-left: 0; }
+.plan-side .heading { font-size: 14px; font-weight: 600; }
+.plan-side entry.error, .plan-ask.error { border-color: @danger; }
+.plan-tools { padding: 4px; }
+.plan-tools button { min-height: 32px; min-width: 32px; padding: 2px 8px; background: none; border-color: transparent; }
+.plan-tools menubutton { padding: 0; }
+.plan-tools button:hover { background-color: @raised; }
+.plan-tools button:checked { background-color: @accent; color: @on_accent; border-color: @accent; }
+.plan-hint { padding: 6px 12px; font-size: 13px; }
+.plan-profile { border-top: 1px solid @line; }
+.plan-notice { background-color: @raised; border-bottom: 1px solid @line; padding: 4px 12px; }
+.plan-notice button { min-height: 28px; padding: 2px 10px; }
+columnview.plan-table { border: none; border-top: 1px solid @line; border-bottom: 1px solid @line; border-radius: 0; }
+columnview.plan-table, columnview.plan-table > listview { background-color: @bg; color: @text; }
+columnview.plan-table > listview > row { min-height: 30px; padding: 0; }
+columnview.plan-table > listview > row > cell { padding: 3px 8px; }
+columnview.plan-table > header > button { min-height: 26px; padding: 0 8px; }
+.plan-list { background: none; }
+.plan-list row { min-height: 32px; padding: 2px 8px; border-bottom: 1px solid @line; }
+.plan-list row:selected { background-color: alpha(@accent, 0.16); color: @text; }
+.plan-stats label { font-size: 13px; }

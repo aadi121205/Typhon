@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paramfile>
+  <vehicles>
+    <parameters name="ArduPlane">
+      <param humanName="Eeprom format version number" name="ArduPlane:FORMAT_VERSION" documentation="This value is incremented when changes are made to the eeprom format" user="Advanced">
+</param>
+      <param humanName="Autotune level" name="ArduPlane:AUTOTUNE_LEVEL" documentation="Level of aggressiveness of pitch and roll PID gains. Lower values result in a 'softer' tune. Level 6 recommended for most planes. A value of 0 means to keep the current values of RMAX and TCONST for the controllers, tuning only the PID values" user="Standard">
+        <field name="Range">0 10</field>
+        <field name="Increment">1</field>
+      </param>
+      <param humanName="Autotune options bitmask" name="ArduPlane:AUTOTUNE_OPTIONS" documentation="Fixed Wing Autotune specific options. Useful on QuadPlanes with higher INS_GYRO_FILTER settings to prevent these filter values from being set too aggressively during Fixed Wing Autotune." user="Advanced">
+        <bitmask>
+          <bit code="0">Disable FLTD update by Autotune</bit>
+          <bit code="1">Disable FLTT update by Autotune</bit>
+        </bitmask>
+        <field name="Bitmask">0: Disable FLTD update by Autotune, 1: Disable FLTT update by Autotune</field>
+      </param>
+      <param humanName="GCS PID tuning mask" name="ArduPlane:GCS_PID_MASK" documentation="bitmask of PIDs to send MAVLink PID_TUNING messages for" user="Advanced">
+        <bitmask>
+          <bit code="0">Roll</bit>
+          <bit code="1">Pitch</bit>
+          <bit code="2">Yaw</bit>
+          <bit code="3">Steering</bit>
+          <bit code="4">Landing</bit>
+          <bit code="5">AccZ</bit>
+        </bitmask>
+        <field name="Bitmask">0:Roll,1:Pitch,2:Yaw,3:Steering,4:Landing,5:AccZ</field>
+      </param>
+      <param humanName="Rudder Mix" name="ArduPlane:KFF_RDDRMIX" documentation="Amount of rudder to add during aileron movement. Increase if nose initially yaws away from roll. Reduces adverse yaw." user="Standard">
+        <field name="Range">0 1</field>
+        <field name="Increment">0.01</field>
+      </param>
+    </parameters>
+  </vehicles>
+  <libraries>
+    <parameters name="ARSPD">
+      <param humanName="Airspeed type" name="ARSPD_TYPE" documentation="Type of airspeed sensor" user="Standard">
+        <values>
+          <value code="0">None</value>
+          <value code="1">I2C-MS4525D0</value>
+          <value code="2">Analog</value>
+          <value code="3">I2C-MS5525</value>
+          <value code="4">I2C-MS5525 (0x76)</value>
+          <value code="5">I2C-MS5525 (0x77)</value>
+          <value code="6">I2C-SDP3X</value>
+          <value code="7">I2C-DLVR-5in</value>
+          <value code="8">DroneCAN</value>
+          <value code="9">I2C-DLVR-10in</value>
+          <value code="10">I2C-DLVR-20in</value>
+          <value code="11">I2C-DLVR-30in</value>
+          <value code="12">I2C-DLVR-60in</value>
+          <value code="13">NMEA water speed</value>
+          <value code="14">MSP</value>
+          <value code="15">ASP5033</value>
+          <value code="16">ExternalAHRS</value>
+          <value code="17">AUAV-10in</value>
+          <value code="18">AUAV-5in</value>
+          <value code="19">AUAV-30in</value>
+          <value code="20">Scripting</value>
+          <value code="100">SITL</value>
+        </values>
+        <field name="RebootRequired">True</field>
+      </param>
+      <param humanName="Airspeed use" name="ARSPD_USE" documentation="Enables airspeed use for automatic throttle modes and replaces control from THR_TRIM. Continues to display and log airspeed if set to 0. Uses airspeed for control if set to 1. Only uses airspeed when throttle = 0 if set to 2 (useful for gliders with airspeed sensors behind propellers)." user="Standard">
+        <values>
+          <value code="0">DoNotUse</value>
+          <value code="1">Use</value>
+          <value code="2">UseWhenZeroThrottle</value>
+        </values>
+      </param>
+      <param humanName="Airspeed type" name="ARSPD2_TYPE" documentation="Type of airspeed sensor" user="Standard">
+        <values>
+          <value code="0">None</value>
+          <value code="1">I2C-MS4525D0</value>
+          <value code="2">Analog</value>
+          <value code="3">I2C-MS5525</value>
+          <value code="4">I2C-MS5525 (0x76)</value>
+          <value code="5">I2C-MS5525 (0x77)</value>
+          <value code="6">I2C-SDP3X</value>
+          <value code="7">I2C-DLVR-5in</value>
+          <value code="8">DroneCAN</value>
+          <value code="9">I2C-DLVR-10in</value>
+          <value code="10">I2C-DLVR-20in</value>
+          <value code="11">I2C-DLVR-30in</value>
+          <value code="12">I2C-DLVR-60in</value>
+          <value code="13">NMEA water speed</value>
+          <value code="14">MSP</value>
+          <value code="15">ASP5033</value>
+          <value code="16">ExternalAHRS</value>
+          <value code="17">AUAV-10in</value>
+          <value code="18">AUAV-5in</value>
+          <value code="19">AUAV-30in</value>
+          <value code="20">Scripting</value>
+          <value code="100">SITL</value>
+        </values>
+        <field name="RebootRequired">True</field>
+      </param>
+      <param humanName="Airspeed Enable" name="ARSPD_ENABLE" documentation="Enable airspeed sensor support" user="Standard">
+        <values>
+          <value code="0">Disable</value>
+          <value code="1">Enable</value>
+        </values>
+      </param>
+      <param humanName="Airspeed use" name="ARSPD2_USE" documentation="Enables airspeed use for automatic throttle modes and replaces control from THR_TRIM. Continues to display and log airspeed if set to 0. Uses airspeed for control if set to 1. Only uses airspeed when throttle = 0 if set to 2 (useful for gliders with airspeed sensors behind propellers)." user="Standard">
+        <values>
+          <value code="0">DoNotUse</value>
+          <value code="1">Use</value>
+          <value code="2">UseWhenZeroThrottle</value>
+        </values>
+      </param>
+    </parameters>
+    <parameters name="TEST_">
+      <param humanName="Quoted &quot;name&quot;" name="TEST_ALL" documentation="Made up, to cover every field" user="Advanced" calibration="1">
+        <values>
+          <value code="-1">A &lt; B &amp; C &#233;</value>
+          <value code="0.5">Half</value>
+        </values>
+        <field name="Range">-0.1745 +0.1745</field>
+        <field name="Units">m/s</field>
+        <field name="UnitText">meters per second</field>
+        <field name="ReadOnly">True</field>
+        <field name="Volatile">True</field>
+      </param>
+      <param humanName="Old style mask" name="OLD_MASK" documentation="Made up">
+        <field name="Bitmask">0:Roll, 2:Yaw</field>
+      </param>
+    </parameters>
+  </libraries>
+</paramfile>

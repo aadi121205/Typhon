@@ -1,0 +1,6 @@
+/* The chip's colour and border sit on the menubutton; its inner button must be plain. */
+.topbar { min-height: 44px; padding: 0 4px; }
+menubutton.status-chip { padding: 0; min-height: 30px; margin: 6px 0; }
+menubutton.status-chip > button { background: none; border: none; box-shadow: none; outline-offset: -2px; min-height: 28px; padding: 0 10px; margin: 0; color: inherit; }
+menubutton.status-chip > button label { color: inherit; font-weight: 600; }
+.topbar windowcontrols button { min-width: 28px; min-height: 28px; padding: 0; margin: 0; background: none; border: none; }

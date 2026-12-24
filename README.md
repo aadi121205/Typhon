@@ -1,0 +1,70 @@
+# Typhon
+
+A Linux-native ground control station for [ArduPilot](https://ardupilot.org), written in Rust with GTK4. It covers the everyday work of Mission Planner in a desktop app (`typhon-gui`) and a command line tool (`typhon`).
+
+![Fly page](docs/screenshots/fly.png)
+
+> **Early release.** Typhon has been tested against the ArduPilot simulator (Copter, Plane and Rover), not yet on real aircraft. Flashing firmware has only been tested on a simulated bootloader. Keep an RC transmitter in hand, take propellers off for bench work, and keep another ground station available.
+
+## What it does
+
+| Page | Contents |
+|---|---|
+| **Fly** | HUD, live values, map, modes, arm, take off, go-to, RTL, land, messages, video, joystick, log replay |
+| **Plan** | Missions, fences, rally points, camera surveys, elevation profile; reads and writes Mission Planner and QGroundControl files |
+| **Setup** | Frame, radio, accelerometer, compass, modes, battery, failsafes, outputs, motor test, firmware, RTK, SiK radios |
+| **Tune** | Gains with live plots |
+| **Params** | Search, documentation, staged edits, compare, save and load |
+| **Logs** | Download, plot and analyse dataflash logs |
+| **Inspect** | Live MAVLink messages and rates |
+
+| Plan | Setup | Tune (light) |
+|---|---|---|
+| ![Plan](docs/screenshots/plan.png) | ![Setup](docs/screenshots/setup.png) | ![Tune](docs/screenshots/tune-light.png) |
+
+Dangerous actions need a press and hold. Connections: serial, UDP and TCP, with several vehicles at once, forwarding, NTRIP corrections and message signing.
+
+### Not tested yet
+
+Real aircraft and real serial hardware, complete accelerometer, radio and ESC calibration, AutoTune, SiK radio setup, RTK setup from the GUI, live video, and joysticks. Treat these with extra care and please report what you find.
+
+## Install
+
+Needs GTK 4.16 and libadwaita 1.7 or newer, and GStreamer. The prebuilt files are made on Ubuntu 26.04 and need a distribution at least that new; otherwise build from source.
+
+```sh
+sudo apt install ./typhon-gcs_*_amd64.deb     # Ubuntu 26.04
+```
+
+or unpack the `.tar.gz` and run `scripts/install.sh` (installs to `~/.local`).
+
+### From source
+
+```sh
+sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libudev-dev libssl-dev
+scripts/install.sh
+```
+
+For USB flight controllers, your user must be in the `dialout` group.
+
+## Use
+
+```sh
+typhon-gui -c udp:14550
+typhon -c /dev/ttyACM0:115200 status
+typhon -c tcp:127.0.0.1:5760 takeoff 20 --arm
+typhon param search compass
+typhon log --help
+```
+
+Connections are written `udp:14550`, `tcp:HOST:PORT`, `/dev/ttyACM0:115200`, `udpout:HOST:PORT` or `replay:FILE.tlog`.
+
+Settings are in `~/.config/typhon/config.toml`. The map is OpenStreetMap by default; for Mapbox satellite imagery set `mapbox_token` to your own token and `map_source = "mapbox-satellite"`.
+
+## Develop
+
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes the crates. `cargo test --workspace` runs the tests. `scripts/package.sh` builds the release files.
+
+## License
+
+GPL-3.0-or-later, see [LICENSE](LICENSE). Typhon is an independent project, not affiliated with ArduPilot or Mission Planner. Map data © OpenStreetMap contributors.

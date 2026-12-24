@@ -1,0 +1,21 @@
+[package]
+name = "typhon-page-fly"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+gtk4.workspace = true
+libadwaita.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+typhon-core = { path = "../typhon-core" }
+typhon-plan = { path = "../typhon-plan" }
+typhon-logs = { path = "../typhon-logs" }
+typhon-firmware = { path = "../typhon-firmware" }
+typhon-map = { path = "../typhon-map" }
+typhon-widgets = { path = "../typhon-widgets" }
+typhon-ui = { path = "../typhon-ui" }
+evdev = "0.13"
+gstreamer = "0.25"
+libc = "0.2"

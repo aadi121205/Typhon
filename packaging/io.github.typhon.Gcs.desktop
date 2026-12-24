@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Typhon
+GenericName=Ground Control Station
+Comment=Fly, plan and set up ArduPilot vehicles
+Exec=typhon-gui
+Icon=io.github.typhon.Gcs
+Terminal=false
+Categories=Science;Engineering;
+Keywords=ArduPilot;MAVLink;drone;GCS;mission;
+StartupWMClass=io.github.typhon.Gcs

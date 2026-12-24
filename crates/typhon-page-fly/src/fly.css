@@ -1,0 +1,37 @@
+.fly-left { background-color: @panel; border-right: 1px solid @line; }
+.fly-side { background-color: @panel; border-left: 1px solid @line; }
+.fly-values { padding: 2px 4px; }
+.fly-value > button { padding: 1px 4px; min-height: 36px; border-radius: 4px; }
+.fly-value .instrument-value { font-size: 20px; }
+.fly-value .instrument-label { font-size: 10px; letter-spacing: 0; }
+.fly-unit { font-size: 10px; }
+.fly-actions { padding: 0 6px; }
+.fly-actions button { padding: 2px 6px; min-height: 36px; }
+.fly-actions .fly-now, .fly-swarm .fly-now { border-color: @accent; color: @accent; background-color: alpha(@accent, 0.18); }
+.fly-actions holdbutton { min-height: 38px; }
+holdbutton.fly-plain { background-color: @raised; color: @text; border: 1px solid @line; }
+holdbutton.fly-plain:hover { background-color: mix(@raised, @text, 0.08); border-color: @dim; }
+.fly-rtl { border: 2px solid @warn; color: @warn; }
+.fly-messages { border: none; border-radius: 0; }
+.fly-messages row { padding: 3px 8px; min-height: 22px; }
+.fly-placeholder { padding: 10px; }
+.fly-small { min-height: 26px; padding: 1px 8px; font-size: 12px; }
+button.fly-unread { background-color: @danger; color: @on_danger; border-color: @danger; }
+.fly-tools { padding: 3px; }
+.fly-tools button { padding: 4px; }
+.fly-alert { padding: 4px 4px 4px 12px; border-left-width: 5px; background-color: @panel; }
+.fly-alert label { color: @text; }
+.fly-alert.danger { border-color: @danger; }
+.fly-alert.warn { border-color: @warn; }
+.fly-alert.ok { border-color: @ok; }
+.fly-alert.dim label { color: @dim; }
+.fly-more, .fly-cursor { padding: 3px 8px; font-size: 12px; }
+.fly-swarm { padding: 4px 6px; background-color: @panel; }
+.fly-swarm button { min-height: 26px; }
+.fly-menu row { padding: 5px 8px; min-height: 22px; }
+.fly-video { background-color: #000000; }
+.fly-small-slot { border: 1px solid @line; background-color: #000000; }
+.fly-recording, button.fly-joy-flag { background-color: @danger; color: @on_danger; border-color: @danger; }
+button.fly-joy-flag { min-height: 30px; padding: 0 10px; }
+.fly-joy-row { border: 1px solid @line; border-radius: 6px; padding: 6px; }
+.fly-side stackswitcher button, .fly-tabs button { padding: 2px 6px; min-height: 30px; font-size: 12px; min-width: 10px; }

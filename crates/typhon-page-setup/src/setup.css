@@ -1,0 +1,42 @@
+.setup-nav { background-color: @panel; border-right: 1px solid @line; }
+.setup-nav list { background: transparent; }
+.setup-nav row { min-height: 34px; padding: 0 8px; border-left: 3px solid transparent; border-radius: 0; }
+.setup-nav row:hover { background-color: @raised; }
+.setup-nav row:selected { background-color: alpha(@accent, 0.16); border-left-color: @accent; color: @text; }
+.setup-nav .group { color: @dim; font-size: 11px; font-weight: 600; padding: 10px 12px 4px 12px; }
+.dot { font-weight: 700; min-width: 18px; }
+.setup-title { font-size: 18px; font-weight: 700; }
+.setup-card { background-color: @panel; border: 1px solid @line; border-radius: 6px; }
+.card-head { padding: 10px 14px; }
+.card-head + * { border-top: 1px solid @line; }
+.form-row { padding: 7px 14px; min-height: 36px; border-top: 1px solid alpha(@line, 0.6); }
+.setup-card > .form-row:first-child { border-top: none; }
+.form-row.param-changed { border-left: 3px solid @warn; padding-left: 11px; }
+.compact .form-row { padding: 4px 10px; min-height: 34px; }
+.compact .form-row.param-changed { padding-left: 7px; }
+.compact .card-head { padding: 8px 10px; }
+.compact .form-row button { min-width: 28px; padding: 0 4px; }
+.param-name { color: @dim; font-size: 10px; font-family: monospace; }
+.card-actions { padding: 10px 14px; }
+.card-body { padding: 12px 14px; }
+.note { padding: 2px 2px; }
+.reboot-bar { background-color: alpha(@warn, 0.16); border-bottom: 2px solid @warn; padding: 6px 12px; min-height: 36px; }
+.mode-active { background-color: alpha(@ok, 0.16); border-left: 3px solid @ok; padding-left: 11px; }
+.steps label { padding: 2px 8px; border-radius: 4px; border: 1px solid @line; color: @dim; }
+.steps label.now { border-color: @accent; color: @text; background-color: alpha(@accent, 0.18); font-weight: 700; }
+.steps label.past { border-color: @ok; color: @ok; }
+.big { font-size: 20px; font-weight: 700; }
+.frame-choice { padding: 6px; }
+.frame-choice.selected { border: 2px solid @accent; background-color: alpha(@accent, 0.14); }
+.outputs entry { min-width: 0; padding: 0 6px; }
+.outputs .changed-cell { color: @warn; font-weight: 700; }
+entry.error { border-color: @danger; color: @danger; }
+entry.warning { border-color: @warn; }
+.tune-tabs button { padding: 2px 9px; min-height: 28px; }
+.log-lines { font-family: monospace; font-size: 12px; }
+.tune-plots { padding: 8px 12px; }
+.tune-left { padding: 8px 0 8px 12px; }
+.tune-left button.axis { padding: 2px 9px; min-height: 26px; }
+
+/* The shared .empty-state rule dims every label, which made the text on a button unreadable. */
+.empty-state button label { color: inherit; }

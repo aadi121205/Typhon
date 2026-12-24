@@ -1,0 +1,18 @@
+[package]
+name = "typhon-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "typhon"
+path = "src/main.rs"
+
+[dependencies]
+typhon-core = { path = "../typhon-core" }
+typhon-plan = { path = "../typhon-plan" }
+typhon-logs = { path = "../typhon-logs" }
+typhon-firmware = { path = "../typhon-firmware" }
+clap = { version = "4", features = ["derive", "env"] }
+serde_json.workspace = true
+libc = "0.2"

@@ -1,0 +1,29 @@
+.data-table > header > button { min-height: 26px; padding: 2px 8px; font-size: 12px; font-weight: 600; color: @dim; border-radius: 0; border: none; border-bottom: 1px solid @line; background: @panel; }
+.data-table { background: @bg; font-feature-settings: "tnum" 1; }
+.data-table > listview { background: @bg; }
+.data-table > listview > row { min-height: 30px; padding: 0; border-bottom: 1px solid alpha(@line, 0.45); }
+.data-table > listview > row > cell { padding: 2px 8px; }
+.data-table > listview > row:selected { background: alpha(@accent, 0.16); color: @text; }
+.data-table button { min-height: 24px; min-width: 24px; padding: 0 6px; }
+.data-table entry { min-height: 24px; padding: 0 6px; }
+.data-table .staged { color: @accent; font-weight: 700; }
+.data-table .mono, .mono { font-family: "JetBrains Mono", "Adwaita Mono", monospace; }
+.value-cell { border-radius: 4px; padding: 0 6px; min-height: 26px; border: 1px solid transparent; }
+.value-cell:hover { border-color: @line; background: @raised; }
+.value-cell.staged-cell { background: alpha(@accent, 0.14); border-color: alpha(@accent, 0.5); }
+.value-cell.failed-cell { background: alpha(@danger, 0.14); border-color: @danger; }
+.tree-list { background: @panel; }
+.tree-list > row { min-height: 28px; padding: 0 8px; border-radius: 0; }
+.tree-list > row:selected { background: alpha(@accent, 0.16); color: @text; }
+.accent-text { color: @accent; font-weight: 700; }
+.tool-row { background: @panel; border-bottom: 1px solid @line; padding: 6px 8px; }
+.side { background: @panel; border-right: 1px solid @line; }
+.side-end { background: @panel; border-left: 1px solid @line; }
+.foot { background: @panel; border-top: 1px solid @line; padding: 8px 12px; }
+.pane-active { box-shadow: inset 3px 0 0 @accent; }
+.tag { border: 1px solid @line; border-radius: 4px; padding: 1px 6px; font-size: 11px; font-weight: 600; }
+.tag.warn { border-color: alpha(@warn, 0.6); }
+.plain-list { background: transparent; }
+.plain-list > row { padding: 6px 8px; border-bottom: 1px solid alpha(@line, 0.6); }
+.section { font-size: 12px; font-weight: 700; color: @dim; }
+.drop-here { box-shadow: inset 0 0 0 3px @accent; }
