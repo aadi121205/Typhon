@@ -1,6 +1,6 @@
 [package]
 name = "typhon-core"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 license.workspace = true
 [dependencies]
@@ -12,4 +12,4 @@ sha2 = "0.11.3"
 thiserror.workspace = true
 toml = "1.2.3"
 typhon-dronecan = { path = "../typhon-dronecan" }
-typhon-plan = { version = "0.2.0", path = "../typhon-plan" }
+typhon-plan = { version = "0.2.1", path = "../typhon-plan" }

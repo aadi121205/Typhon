@@ -21,7 +21,7 @@ pub fn build(v: &Rc<View>) {
     // Set while a calibration started here is running.
     let running = Rc::new(Cell::new(false)); let start = gtk::Button::with_label("Start calibration"); start.add_css_class("suggested-action"); start.set_widget_name("compass-start"); let cancel = gtk::Button::with_label("Cancel"); cancel.set_widget_name("compass-cancel"); cancel.set_visible(false); actions(&c, &[start.upcast_ref(), cancel.upcast_ref()]);
     // Raw field of each compass, so that the drawing can show where it points now.
-    let tap: Rc<RefCell<Option<std::sync::mpsc::Receiver<std::sync::Arc<typhon_core::Frame>>>>> = Default::default();
+    let tap: Rc<RefCell<Option<typhon_core::Frames>>> = Default::default();
     let fields = |v: &typhon_core::Vehicle, on: bool| for m in [26.0, 116.0, 129.0] { let _ = v.command("message rate", 511, [m, if on { 100_000.0 } else { 0.0 }, 0.0, 0.0, 0.0, 0.0, 0.0]); };
     { let (m, r, tap, text) = (v.m.clone(), running.clone(), tap.clone(), text.clone()); start.connect_clicked(move |b| {
         let ctx = m.ctx(); let Some(veh) = ctx.vehicle() else { return ctx.error("No vehicle connected") }; if m.armed() { return ctx.error("The vehicle is armed. Disarm before calibrating."); }

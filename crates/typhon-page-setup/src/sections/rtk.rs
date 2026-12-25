@@ -64,7 +64,7 @@ fn base(v: &Rc<View>) {
     let m = v.m.clone(); let (sm, sd) = (saved_model.clone(), saved.clone());
     let list = Rc::new(move || { let ps = m.try_ctx().map(|c| rtkbase::positions(&c.config.borrow())).unwrap_or_default(); let mut names = vec!["Choose".to_string()]; names.extend(ps.iter().map(|p| p.name.clone())); let n: Vec<&str> = names.iter().map(String::as_str).collect(); sm.splice(0, sm.n_items(), &n); sd.set_selected(0); });
     list();
-    let chosen = { let (m, saved) = (v.m.clone(), saved.clone()); move || { let c = m.try_ctx()?; let i = (saved.selected() as usize).checked_sub(1)?; let v = rtkbase::positions(&c.config.borrow()); v.into_iter().nth(i) } };
+    let chosen = { let (m, saved) = (v.m.clone(), saved.downgrade()); move || { let c = m.try_ctx()?; let saved = saved.upgrade()?; let i = (saved.selected() as usize).checked_sub(1)?; let v = rtkbase::positions(&c.config.borrow()); v.into_iter().nth(i) } };
     { let (chosen, lat, lon, height) = (chosen.clone(), lat.clone(), lon.clone(), height.clone()); saved.connect_selected_notify(move |_| if let Some(p) = chosen() { lat.set_text(&format!("{:.9}", p.lat)); lon.set_text(&format!("{:.9}", p.lon)); height.set_text(&format!("{:.4}", p.height)); }); }
     { let (m, list) = (v.m.clone(), list.clone()); remove.connect_clicked(move |_| if let Some(p) = chosen() { m.ctx().save_config(|c| { rtkbase::remove_position(c, &p.name); }); list(); }); }
     let show = { let rows = [saved_row, lat_row, lon_row, height_row]; move |d: &gtk::DropDown| { let fixed = d.selected() == 1; for r in &rows { r.set_visible(fixed); } time_row.set_visible(!fixed); } };

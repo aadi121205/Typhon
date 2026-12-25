@@ -79,8 +79,11 @@ impl Ctx {
     /// Like `run`, with progress messages from the worker delivered on the main thread.
     pub fn run_progress<P: Send + 'static, T: Send + 'static>(self: &Rc<Self>, job: impl FnOnce(&dyn Fn(P)) -> T + Send + 'static, progress: impl Fn(&Rc<Self>, P) + 'static, done: impl FnOnce(&Rc<Self>, T) + 'static) {
         let (tx, rx) = std::sync::mpsc::channel::<P>(); let w = Rc::downgrade(self); let rx = Rc::new(rx); let progress = Rc::new(progress); let (r2, p2) = (rx.clone(), progress.clone());
-        let id = glib::timeout_add_local(std::time::Duration::from_millis(33), move || { let Some(c) = w.upgrade() else { return glib::ControlFlow::Break }; if let Some(p) = r2.try_iter().last() { p2(&c, p); } glib::ControlFlow::Continue });
-        self.run(move || job(&|p| { let _ = tx.send(p); }), move |c, v| { id.remove(); if let Some(p) = rx.try_iter().last() { progress(c, p); } done(c, v) });
+        glib::timeout_add_local(std::time::Duration::from_millis(33), move || { let Some(c) = w.upgrade() else { return glib::ControlFlow::Break }; let mut last = None;
+            // The worker's end closes when the job returns or panics; `done` runs only in the first case.
+            let over = loop { match r2.try_recv() { Ok(p) => last = Some(p), Err(e) => break e == std::sync::mpsc::TryRecvError::Disconnected } };
+            if let Some(p) = last { p2(&c, p); } if over { glib::ControlFlow::Break } else { glib::ControlFlow::Continue } });
+        self.run(move || job(&|p| { let _ = tx.send(p); }), move |c, v| { if let Some(p) = rx.try_iter().last() { progress(c, p); } done(c, v) });
     }
     /// Send a command to the selected vehicle. Shows `ok` (when not empty) or the vehicle's reason for refusing.
     pub fn command(self: &Rc<Self>, ok: &str, f: impl FnOnce(&Vehicle) -> typhon_core::Result<()> + Send + 'static) {

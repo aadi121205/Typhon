@@ -78,14 +78,14 @@ extern "C" fn interrupt(_: libc::c_int) {
 }
 
 /// While this lives, Ctrl-C asks the operation to stop instead of killing the program, which would leave the
-/// radio in command mode.
-struct CtrlC {
-    token: CancelToken,
+/// radio in command mode, or the vehicle sending a log to nobody.
+pub(crate) struct CtrlC {
+    pub(crate) token: CancelToken,
     done: std::sync::Arc<AtomicBool>,
 }
 const SIGNALS: [libc::c_int; 3] = [libc::SIGINT, libc::SIGTERM, libc::SIGHUP];
 impl CtrlC {
-    fn catch() -> Self {
+    pub(crate) fn catch() -> Self {
         INTERRUPTED.store(false, Ordering::SeqCst);
         let handler: extern "C" fn(libc::c_int) = interrupt;
         // SAFETY: the handler only stores to an atomic.

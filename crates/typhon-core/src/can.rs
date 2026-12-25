@@ -7,7 +7,7 @@ use crate::hub::command_long;
 use crate::{Error, Frame, Progress, Result, Vehicle};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
-use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use typhon_dronecan as dc;
@@ -307,7 +307,7 @@ impl Inner {
         if let Some(e) = self.lock().nodes.get_mut(&id) { if e.info.as_ref() != Some(&info) { e.info = Some(info); self.changed(); } }
     }
 
-    fn run(&self, rx: Receiver<Arc<Frame>>) {
+    fn run(&self, rx: crate::Frames) {
         let mut join = dc::Reassembler::default(); let mut last = Instant::now() - Duration::from_secs(1);
         while !self.stop.load(Relaxed) {
             match rx.recv_timeout(Duration::from_millis(100)) { Ok(f) => self.receive(&f, &mut join), Err(RecvTimeoutError::Timeout) => {} Err(RecvTimeoutError::Disconnected) => break }

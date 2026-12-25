@@ -91,7 +91,7 @@ fn text(property: &'static str, end: bool, number: bool) -> impl Fn(&gtk::ListIt
         if number {
             l.add_css_class("numeric");
         }
-        let row = item.property_expression("item");
+        let row = item.property_expression_weak("item");
         row.chain_property::<Row>(property).bind(&l, "label", gtk::Widget::NONE);
         row.chain_property::<Row>("classes").bind(&l, "css-classes", gtk::Widget::NONE);
         l.upcast()
@@ -128,7 +128,7 @@ impl Table {
         column("Distance", 84, false, Rc::new(text("distance", true, true)));
         column("", 36, false, Rc::new(|item| {
             let i = gtk::Image::new();
-            let row = item.property_expression("item");
+            let row = item.property_expression_weak("item");
             row.chain_property::<Row>("mark").bind(&i, "icon-name", gtk::Widget::NONE);
             row.chain_property::<Row>("mark-classes").bind(&i, "css-classes", gtk::Widget::NONE);
             row.chain_property::<Row>("problem").bind(&i, "tooltip-text", gtk::Widget::NONE);

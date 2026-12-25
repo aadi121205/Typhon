@@ -2,6 +2,7 @@
 use crate::procedures as pr;
 use gtk::prelude::*;
 use gtk4 as gtk;
+fn down(p: &gtk::glib::WeakRef<gtk::Popover>) { if let Some(p) = p.upgrade() { p.popdown(); } }
 use std::cell::RefCell;
 use std::rc::Rc;
 use typhon_core::{Result, Vehicle, VehicleId, VehicleState};
@@ -34,10 +35,10 @@ impl Swarm {
         let pop = gtk::Popover::new(); let b = ui::vbox(6); let v = self.ticked();
         if v.is_empty() { b.append(&ui::label("Tick the vehicles first", &["dim"])); pop.set_child(Some(&b)); return pop; }
         let g = gtk::Grid::builder().column_homogeneous(true).row_spacing(6).column_spacing(6).build();
-        let add = |i: i32, name: &str, id: &str, danger: bool, f: fn(&Vehicle) -> Result<()>| { let (w, p, n) = (Rc::downgrade(self), pop.clone(), name.to_string()); let x = ui::button(name, &[], move |_| { p.popdown(); if let Some(s) = w.upgrade() { s.ask(&n, danger, f); } }); x.set_widget_name(id); g.attach(&x, i % 2, i / 2, 1, 1); };
+        let add = |i: i32, name: &str, id: &str, danger: bool, f: fn(&Vehicle) -> Result<()>| { let (w, p, n) = (Rc::downgrade(self), pop.downgrade(), name.to_string()); let x = ui::button(name, &[], move |_| { down(&p); if let Some(s) = w.upgrade() { s.ask(&n, danger, f); } }); x.set_widget_name(id); g.attach(&x, i % 2, i / 2, 1, 1); };
         add(0, "RTL", "fly-swarm-rtl", false, pr::rtl); add(1, "Hold", "fly-swarm-hold", false, pr::hold); add(2, "Arm", "fly-swarm-arm", true, |v| v.arm(false)); add(3, "Disarm", "fly-swarm-disarm", true, |v| if v.state()?.airborne() { Err(typhon_core::Error::Invalid("is flying".into())) } else { v.disarm(false) }); b.append(&g);
         let m = common(&v.iter().map(|v| v.modes().into_iter().map(|m| m.1).collect()).collect::<Vec<_>>());
-        if !m.is_empty() { let r = ui::hbox(6); let d = gtk::DropDown::from_strings(&m.iter().map(String::as_str).collect::<Vec<_>>()); d.set_hexpand(true); r.append(&d); let (w, p) = (Rc::downgrade(self), pop.clone()); r.append(&ui::button("Set mode", &[], move |_| { p.popdown(); if let (Some(s), Some(n)) = (w.upgrade(), m.get(d.selected() as usize).cloned()) { s.ask(&format!("Mode {n}"), false, move |v| v.set_mode(&n)); } })); b.append(&r); }
+        if !m.is_empty() { let r = ui::hbox(6); let d = gtk::DropDown::from_strings(&m.iter().map(String::as_str).collect::<Vec<_>>()); d.set_hexpand(true); r.append(&d); let (w, p) = (Rc::downgrade(self), pop.downgrade()); r.append(&ui::button("Set mode", &[], move |_| { down(&p); if let (Some(s), Some(n)) = (w.upgrade(), m.get(d.selected() as usize).cloned()) { s.ask(&format!("Mode {n}"), false, move |v| v.set_mode(&n)); } })); b.append(&r); }
         pop.set_child(Some(&b)); pop
     }
     fn ask(self: &Rc<Self>, what: &str, danger: bool, f: impl Fn(&Vehicle) -> Result<()> + Send + Sync + 'static) {

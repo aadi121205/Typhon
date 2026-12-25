@@ -1,7 +1,6 @@
 //! Commands to one vehicle. All methods block until the vehicle answers; call them off the UI thread.
 use crate::hub::{command_long, Entry};
-use crate::{modes, Error, Frame, Hub, Result, VehicleClass, VehicleId, VehicleState};
-use std::sync::{mpsc::Receiver, Arc};
+use crate::{modes, Error, Frames, Hub, Result, VehicleClass, VehicleId, VehicleState};
 use std::time::{Duration, Instant};
 
 #[derive(Clone)]
@@ -18,7 +17,7 @@ pub enum AccelStep { Level, Left, Right, NoseDown, NoseUp, Back }
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum AccelEvent { Place(AccelStep), Success, Failed }
 /// Running accelerometer calibration. Call `next` for what to do, place the vehicle, then `confirm`.
-pub struct AccelCal { v: Vehicle, rx: Receiver<Arc<Frame>>, step: Option<AccelStep> }
+pub struct AccelCal { v: Vehicle, rx: Frames, step: Option<AccelStep> }
 impl AccelCal {
     pub fn next(&mut self, timeout: Duration) -> Option<AccelEvent> {
         let end = Instant::now() + timeout;
@@ -61,7 +60,7 @@ impl Vehicle {
                     r => {
                         // The reason ArduPilot gives arrives as text just before or after the refusal.
                         std::thread::sleep(Duration::from_millis(150));
-                        let reason = self.state().map(|s| { let new = (s.message_serial - serial) as usize; s.messages.iter().rev().take(new).filter(|m| m.severity <= 5).map(|m| m.text.clone()).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("; ") }).unwrap_or_default();
+                        let reason = self.state().map(|s| { /* It restarts at 0 when the vehicle was connected again meanwhile. */ let new = s.message_serial.checked_sub(serial).unwrap_or(s.message_serial) as usize; s.messages.iter().rev().take(new).filter(|m| m.severity <= 5).map(|m| m.text.clone()).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("; ") }).unwrap_or_default();
                         return Err(Error::Rejected { what: what.into(), result: result_name(r), reason });
                     }
                 }

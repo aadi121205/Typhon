@@ -19,7 +19,7 @@ pub struct Fly {
     left: gtk::Box, main: gtk::Overlay, small: gtk::Overlay, side: gtk::Box, pages: gtk::Stack, root: gtk::Box, video_big: Cell<bool>, video_on: Cell<bool>, size: Cell<(i32, i32)>,
     pub(crate) checks: Rc<Checklist>, pub(crate) follow: Rc<FollowUi>, sensors: Rc<Sensors>,
     /// MISSION_ITEM_REACHED from all vehicles.
-    reached: std::sync::mpsc::Receiver<std::sync::Arc<typhon_core::Frame>>, swarm_at: Cell<Option<Instant>>, pub cost: RefCell<Cost>,
+    reached: typhon_core::Frames, swarm_at: Cell<Option<Instant>>, pub cost: RefCell<Cost>,
 }
 
 thread_local!(static PAGE: RefCell<std::rc::Weak<Fly>> = const { RefCell::new(std::rc::Weak::new()) });

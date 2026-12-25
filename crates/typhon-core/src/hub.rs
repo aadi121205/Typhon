@@ -9,8 +9,8 @@ use mavlink::Message;
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering::Relaxed};
-use std::sync::mpsc::{channel, sync_channel, Receiver, Sender, SyncSender};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering::Relaxed};
+use std::sync::mpsc::{channel, sync_channel, Receiver, RecvTimeoutError, Sender, SyncSender, TryRecvError};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
@@ -42,7 +42,25 @@ impl Link {
 pub struct Replay { pub paused: AtomicBool, pub speed_pct: AtomicU32, pub position_us: AtomicU64, pub duration_us: AtomicU64, seek: Mutex<Option<u64>> }
 impl Replay { pub fn seek(&self, us: u64) { *self.seek.lock().unwrap() = Some(us); } }
 
-struct Tap { ids: Vec<u32>, sys: Option<u8>, tx: Sender<Arc<Frame>> }
+/// Frames a tap holds for a reader that has fallen behind; more are dropped, so a reader that stops cannot use up the memory.
+pub const TAP_LIMIT: usize = 50_000;
+struct Tap { ids: Vec<u32>, sys: Option<u8>, tx: Sender<Arc<Frame>>, queued: Arc<AtomicUsize> }
+impl Tap {
+    /// False when the reader is gone.
+    fn offer(&self, f: &Arc<Frame>) -> bool {
+        if Arc::strong_count(&self.queued) == 1 { return false; }
+        if self.sys.is_some_and(|s| s != f.sys) || !(self.ids.is_empty() || self.ids.contains(&f.msgid)) || self.queued.load(Relaxed) >= TAP_LIMIT { return true; }
+        self.queued.fetch_add(1, Relaxed); self.tx.send(f.clone()).is_ok()
+    }
+}
+/// The reading end of [`Hub::tap`]. Dropping it ends the tap.
+pub struct Frames { rx: Receiver<Arc<Frame>>, queued: Arc<AtomicUsize> }
+impl Frames {
+    fn took<E>(&self, r: Result<Arc<Frame>, E>) -> Result<Arc<Frame>, E> { if r.is_ok() { self.queued.fetch_sub(1, Relaxed); } r }
+    pub fn recv_timeout(&self, t: Duration) -> Result<Arc<Frame>, RecvTimeoutError> { self.took(self.rx.recv_timeout(t)) }
+    pub fn try_recv(&self) -> Result<Arc<Frame>, TryRecvError> { self.took(self.rx.try_recv()) }
+    pub fn try_iter(&self) -> impl Iterator<Item = Arc<Frame>> + '_ { std::iter::from_fn(|| self.try_recv().ok()) }
+}
 pub(crate) struct Entry {
     pub state: VehicleState, pub link: u32, pub link_seen: Instant,
     pub params: BTreeMap<String, crate::params::Param>, pub param_count: u16,
@@ -129,7 +147,7 @@ impl Hub {
     }
     pub fn message_stats(&self) -> Vec<MsgStat> { self.inner.stats.lock().unwrap().values().cloned().collect() }
     /// Receive matching frames; empty `ids` means all. Dropping the receiver ends the tap.
-    pub fn tap(&self, sys: Option<u8>, ids: &[u32]) -> Receiver<Arc<Frame>> { let (tx, r) = channel(); self.inner.taps.lock().unwrap().push(Tap { ids: ids.to_vec(), sys, tx }); r }
+    pub fn tap(&self, sys: Option<u8>, ids: &[u32]) -> Frames { let (tx, rx) = channel(); let queued = Arc::new(AtomicUsize::new(0)); self.inner.taps.lock().unwrap().push(Tap { ids: ids.to_vec(), sys, tx, queued: queued.clone() }); Frames { rx, queued } }
     pub fn send(&self, target: u8, m: &MavMessage) { let mut b = [0u8; 280]; let n = m.ser(mavlink::MavlinkVersion::V2, &mut b); self.inner.send_raw(Some(target), m.message_id(), &b[..n]); }
     pub fn send_raw(&self, target: u8, msgid: u32, payload: &[u8]) { self.inner.send_raw(Some(target), msgid, payload); }
 }
@@ -202,7 +220,7 @@ impl Inner {
             let dt = wall.elapsed().as_micros() as u64; wall = Instant::now();
             if let Some(s) = ctl.seek.lock().unwrap().take() { pos = s; i = recs.partition_point(|r| r.0.saturating_sub(first) < s); }
             else if !ctl.paused.load(Relaxed) { pos += dt * ctl.speed_pct.load(Relaxed) as u64 / 100; }
-            pos = pos.min(last - first); ctl.position_us.store(pos, Relaxed);
+            pos = pos.min(last.saturating_sub(first)); ctl.position_us.store(pos, Relaxed);
             while i < recs.len() && recs[i].0.saturating_sub(first) <= pos {
                 dec.push(&data[recs[i].1..recs[i].2]);
                 while let Some(f) = dec.next(l.id, recs[i].0) { if f.sys != self.gcs_sys.load(Relaxed) { self.ingest(f); } }
@@ -268,7 +286,7 @@ impl Inner {
                 if let Some(m) = f.decode() { for e in g.values_mut().filter(|e| e.link == f.link) { e.state.apply(&f, &m); } }
             }
         }
-        self.taps.lock().unwrap().retain(|t| if t.sys.is_none_or(|s| s == f.sys) && (t.ids.is_empty() || t.ids.contains(&f.msgid)) { t.tx.send(f.clone()).is_ok() } else { true });
+        self.taps.lock().unwrap().retain(|t| t.offer(&f));
         for e in events { self.emit(e); }
     }
 
@@ -330,3 +348,41 @@ pub fn stamp(secs: u64) -> String {
     format!("{:04}-{:02}-{:02}_{:02}-{:02}-{:02}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec)
 }
 pub fn default_tlog_dir() -> PathBuf { std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| Path::new(&std::env::var_os("HOME").unwrap_or_default()).join(".local/share")).join("typhon/tlogs") }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame(sys: u8, msgid: u32, payload: &[u8]) -> Frame { let mut d = Decoder::default(); d.push(&frame::encode(0, sys, 1, msgid, payload, None)); d.next(0, 0).unwrap() }
+    fn threads(prefix: &str) -> usize { std::fs::read_dir("/proc/self/task").unwrap().filter_map(|t| std::fs::read_to_string(t.ok()?.path().join("comm")).ok()).filter(|n| n.starts_with(prefix)).count() }
+
+    #[test]
+    fn a_dropped_tap_goes_away_without_a_matching_frame() {
+        let hub = Hub::new();
+        for _ in 0..100 { drop(hub.tap(Some(9), &[77])); }
+        let live = hub.tap(None, &[30]);
+        hub.inner.ingest(frame(1, 30, &[1; 28]));
+        assert_eq!(hub.inner.taps.lock().unwrap().len(), 1);
+        assert!(live.try_recv().is_ok());
+    }
+
+    #[test]
+    fn a_tap_nobody_reads_is_bounded_and_recovers() {
+        let hub = Hub::new(); let rx = hub.tap(None, &[30]);
+        for _ in 0..TAP_LIMIT + 500 { hub.inner.ingest(frame(1, 30, &[1; 28])); }
+        assert_eq!(rx.try_iter().count(), TAP_LIMIT);
+        hub.inner.ingest(frame(1, 30, &[1; 28]));
+        assert_eq!(rx.try_iter().count(), 1);
+    }
+
+    /// Connecting again and again, then letting go of the hub, leaves no thread and frees everything.
+    #[test]
+    fn links_and_hub_leave_nothing_behind() {
+        let hub = Hub::new(); let gone = Arc::downgrade(&hub.inner);
+        for _ in 0..20 { let id = hub.connect("udp:127.0.0.1:0".parse().unwrap()); std::thread::sleep(Duration::from_millis(10)); hub.disconnect(id); }
+        hub.connect("udp:127.0.0.1:0".parse().unwrap()); drop(hub);
+        let end = Instant::now() + Duration::from_secs(5);
+        while gone.strong_count() > 0 && Instant::now() < end { std::thread::sleep(Duration::from_millis(20)); }
+        assert_eq!((gone.strong_count(), threads("link-")), (0, 0));
+    }
+}

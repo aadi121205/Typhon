@@ -26,7 +26,7 @@ pub fn build(v: &Rc<View>) {
     let text = ui::wrapped("", &["card-body"]); text.set_widget_name("radio-text"); c.append(&text); let step = Rc::new(Cell::new(Step::Idle)); let cap: Rc<RefCell<RadioCapture>> = Default::default();
     let go = named_button("radio-next", "Start calibration", &["suggested-action"], |_| {}); let stop = named_button("radio-cancel", "Cancel", &[], |_| {}); actions(&c, &[go.upcast_ref(), stop.upcast_ref()]);
     let low = { let m = v.m.clone(); move || if m.facts(|f| f.rover()) { None } else { Some(sticks(&m)[2].1) } };
-    let show = { let (step, text, go, stop, cap, m, low) = (step.clone(), text.clone(), go.clone(), stop.clone(), cap.clone(), v.m.clone(), low.clone()); Rc::new(move || {
+    let show = { let (step, text, go, stop, cap, m, low) = (step.clone(), text.clone(), go.downgrade(), stop.downgrade(), cap.clone(), v.m.clone(), low.clone()); Rc::new(move || { let (Some(go), Some(stop)) = (go.upgrade(), stop.upgrade()) else { return };
         ui::set_level(&text, ""); stop.set_visible(step.get() != Step::Idle);
         let (t, b) = match step.get() {
             Step::Idle => ("Bars show what the receiver sends now. Lines mark the stored range.".to_string(), "Start calibration"),

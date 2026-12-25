@@ -2,6 +2,7 @@
 use crate::fields::{self, Field};
 use gtk::prelude::*;
 use gtk4 as gtk;
+fn down(p: &gtk::glib::WeakRef<gtk::Popover>) { if let Some(p) = p.upgrade() { p.popdown(); } }
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use typhon_core::VehicleState;
@@ -48,14 +49,14 @@ impl Values {
             let r = ui::hbox(12); let l = ui::label(f.label, &[]); l.set_hexpand(true); r.append(&l);
             r.append(&ui::label(&st.as_ref().map(|s| format!("{} {}", (f.get)(s), f.unit)).unwrap_or_default(), &["dim", "numeric"])); list.append(&r);
         }
-        let s2 = search.clone(); list.set_filter_func(move |r| { let q = s2.text().to_lowercase(); q.is_empty() || fields::FIELDS.get(r.index() as usize).is_some_and(|f| f.label.to_lowercase().contains(&q)) });
+        let s2 = search.downgrade(); list.set_filter_func(move |r| { let q = s2.upgrade().map(|s| s.text()).unwrap_or_default().to_lowercase(); q.is_empty() || fields::FIELDS.get(r.index() as usize).is_some_and(|f| f.label.to_lowercase().contains(&q)) });
         let l2 = list.clone(); search.connect_search_changed(move |_| l2.invalidate_filter());
-        let (w, p) = (Rc::downgrade(self), pop.clone());
-        list.connect_row_activated(move |_, r| { let Some(f) = fields::FIELDS.get(r.index() as usize) else { return }; p.popdown(); if let Some(v) = w.upgrade() { v.change(|s| if at < s.len() { s[at] = f }); } });
+        let (w, p) = (Rc::downgrade(self), pop.downgrade());
+        list.connect_row_activated(move |_, r| { let Some(f) = fields::FIELDS.get(r.index() as usize) else { return }; down(&p); if let Some(v) = w.upgrade() { v.change(|s| if at < s.len() { s[at] = f }); } });
         let sc = ui::scroll(&list); sc.set_min_content_height(280); sc.set_size_request(240, -1); b.append(&search); b.append(&sc);
         let row = ui::hbox(6); row.set_homogeneous(true); let n = self.shown.borrow().len();
-        let (w, p) = (Rc::downgrade(self), pop.clone()); let add = ui::button("Add another", &[], move |_| { p.popdown(); if let Some(v) = w.upgrade() { v.change(|s| { let f = fields::FIELDS.iter().find(|f| !s.iter().any(|x| x.id == f.id)).unwrap_or(&fields::FIELDS[0]); s.insert((at + 1).min(s.len()), f); }); } }); add.set_sensitive(n < fields::MAX);
-        let (w, p) = (Rc::downgrade(self), pop.clone()); let del = ui::button("Remove", &[], move |_| { p.popdown(); if let Some(v) = w.upgrade() { v.change(|s| if s.len() > 1 { s.remove(at); }); } }); del.set_sensitive(n > 1);
+        let (w, p) = (Rc::downgrade(self), pop.downgrade()); let add = ui::button("Add another", &[], move |_| { down(&p); if let Some(v) = w.upgrade() { v.change(|s| { let f = fields::FIELDS.iter().find(|f| !s.iter().any(|x| x.id == f.id)).unwrap_or(&fields::FIELDS[0]); s.insert((at + 1).min(s.len()), f); }); } }); add.set_sensitive(n < fields::MAX);
+        let (w, p) = (Rc::downgrade(self), pop.downgrade()); let del = ui::button("Remove", &[], move |_| { down(&p); if let Some(v) = w.upgrade() { v.change(|s| if s.len() > 1 { s.remove(at); }); } }); del.set_sensitive(n > 1);
         row.append(&add); row.append(&del); b.append(&row); pop.set_child(Some(&b)); pop
     }
     pub fn update(&self, st: Option<&VehicleState>) {

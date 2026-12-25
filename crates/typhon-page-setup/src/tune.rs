@@ -8,9 +8,8 @@ use gtk::{glib, prelude::*};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
-use std::sync::{mpsc::Receiver, Arc};
 use std::time::Duration;
-use typhon_core::{Frame, Vehicle, VehicleClass, VehicleId};
+use typhon_core::{Vehicle, VehicleClass, VehicleId};
 use typhon_ui::{ui, Ctx};
 use typhon_widgets::LivePlot;
 
@@ -97,7 +96,7 @@ impl Tracking {
     pub fn error(&self) -> Option<(f64, f64)> { if self.0.len() < 5 { return None; } let e: Vec<f64> = self.0.iter().map(|x| (x.1 - x.2).abs()).collect(); Some((e.iter().sum::<f64>() / e.len() as f64, e.iter().cloned().fold(0.0, f64::max))) }
 }
 
-struct Tune { m: Rc<Model>, form: Rc<Form>, body: gtk::Box, tab: Cell<usize>, axis: Cell<usize>, view: RefCell<Option<Rc<View>>>, plots: gtk::Box, top: LivePlot, terms: LivePlot, angle: gtk::ToggleButton, rate: gtk::ToggleButton, err: gtk::Label, axes: RefCell<Vec<Axis>>, watch: Rc<Watch>, tap: RefCell<Option<(VehicleId, Receiver<Arc<Frame>>)>>, t0: Cell<Option<u64>>, last_pid: Cell<Option<u64>>, track: RefCell<Tracking>, old: RefCell<HashMap<String, f32>>, series: Cell<[typhon_widgets::SeriesId; 6]> , nav: Cell<[Option<f64>; 3]>, scroll: Cell<f64> }
+struct Tune { m: Rc<Model>, form: Rc<Form>, body: gtk::Box, tab: Cell<usize>, axis: Cell<usize>, view: RefCell<Option<Rc<View>>>, plots: gtk::Box, top: LivePlot, terms: LivePlot, angle: gtk::ToggleButton, rate: gtk::ToggleButton, err: gtk::Label, axes: RefCell<Vec<Axis>>, watch: Rc<Watch>, tap: RefCell<Option<(VehicleId, typhon_core::Frames)>>, t0: Cell<Option<u64>>, last_pid: Cell<Option<u64>>, track: RefCell<Tracking>, old: RefCell<HashMap<String, f32>>, series: Cell<[typhon_widgets::SeriesId; 6]> , nav: Cell<[Option<f64>; 3]>, scroll: Cell<f64> }
 const TABS: [(&str, &str); 4] = [("gains", "Gains"), ("autotune", "AutoTune"), ("first", "First setup"), ("snapshots", "Snapshots")];
 
 pub fn build(ctx: &Rc<Ctx>) -> gtk::Widget {
@@ -144,7 +143,7 @@ impl Tune {
     /// Ask for the data of the axis on screen.
     fn aim(&self) { let on = self.body.is_mapped() && self.tab.get() == 0 && self.m.ready(); let bit = if on { self.axes.borrow().get(self.axis.get()).and_then(|a| a.pid).map(|p| p.0) } else { None }; self.watch.set(bit); }
     fn samples(self: &Rc<Self>, c: &Rc<Ctx>, s: Option<&typhon_core::VehicleState>) {
-        let Some(s) = s else { return }; if self.tab.get() != 0 || !self.m.ready() { return; } self.watch.sync(); if self.tap.borrow().as_ref().is_none_or(|t| t.0 != s.id) { *self.tap.borrow_mut() = Some((s.id, c.hub.tap(Some(s.id.sys), &[194, 62, 30]))); return; }
+        let Some(s) = s else { return }; if self.tab.get() != 0 || !self.m.ready() { /* Nobody reads it now, so it would only fill up. */ self.tap.take(); return; } self.watch.sync(); if self.tap.borrow().as_ref().is_none_or(|t| t.0 != s.id) { *self.tap.borrow_mut() = Some((s.id, c.hub.tap(Some(s.id.sys), &[194, 62, 30]))); return; }
         let l = self.axes.borrow(); let Some(a) = l.get(self.axis.get()) else { return }; let ang = self.angle.is_active(); let [d, x, p, i, dd, ff] = self.series.get(); let tap = self.tap.borrow(); let Some((_, rx)) = tap.as_ref() else { return }; let deg = 57.295_78f64; let vtol = a.rad || (a.unit == "°/s" && self.m.class.get() == VehicleClass::Plane && s.mode.to_uppercase().starts_with('Q')); let k = if vtol && a.unit == "°/s" { deg } else { 1.0 };
         for f in rx.try_iter().take(500) {
             let t = self.time(f.time_us); match f.msgid {

@@ -7,9 +7,8 @@ use gtk4 as gtk;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
-use std::sync::{mpsc::Receiver, Arc};
 use std::time::{Duration, Instant};
-use typhon_core::{Event, Frame, LinkState, MsgStat};
+use typhon_core::{Event, LinkState, MsgStat};
 use typhon_ui::{ui, Ctx};
 use typhon_widgets::{LivePlot, SeriesId};
 
@@ -19,7 +18,7 @@ struct Line { time: String, sys: u8, severity: u8, text: String }
 
 struct Messages {
     ctx: Rc<Ctx>, rows: RefCell<Vec<MsgStat>>, shown: RefCell<Vec<usize>>, table: Table, search: gtk::SearchEntry, count: gtk::Label, picked: Cell<Option<Key>>, fields: RefCell<Vec<(String, String, bool)>>, ftable: Table, title: gtk::Label, rate: gtk::SpinButton, rate_box: gtk::Box,
-    plot: LivePlot, plot_box: gtk::Box, traces: RefCell<Vec<Trace>>, taps: RefCell<HashMap<Key, Receiver<Arc<Frame>>>>, start: Cell<Option<u64>>, ticking: Cell<bool>, paused: gtk::ToggleButton, last: Cell<Instant>, last_fields: Cell<Instant>,
+    plot: LivePlot, plot_box: gtk::Box, traces: RefCell<Vec<Trace>>, taps: RefCell<HashMap<Key, typhon_core::Frames>>, start: Cell<Option<u64>>, ticking: Cell<bool>, paused: gtk::ToggleButton, last: Cell<Instant>, last_fields: Cell<Instant>,
 }
 
 pub fn build(ctx: &Rc<Ctx>) -> gtk::Widget {

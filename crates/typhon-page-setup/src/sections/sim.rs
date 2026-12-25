@@ -103,8 +103,8 @@ pub fn build(v: &Rc<View>) {
     let found = ui::wrapped("", &["card-body", "dim"]); found.set_widget_name("sim-found"); new.append(&found);
     let progress = gtk::ProgressBar::builder().visible(false).show_text(true).build(); progress.add_css_class("card-body"); new.append(&progress);
 
-    let chosen = { let k = kind.clone(); move || Kind::ALL.get(k.selected() as usize).copied().unwrap_or(Kind::Copter) };
-    let folder = { let d = dir.clone(); move || Some(d.text().trim().to_string()).filter(|t| !t.is_empty()).map(PathBuf::from) };
+    let chosen = { let k = kind.downgrade(); move || k.upgrade().and_then(|k| Kind::ALL.get(k.selected() as usize).copied()).unwrap_or(Kind::Copter) };
+    let folder = { let d = dir.downgrade(); move || d.upgrade().map(|d| d.text().trim().to_string()).filter(|t| !t.is_empty()).map(PathBuf::from) };
     let show_found = { let (chosen, folder, found) = (chosen.clone(), folder.clone(), found.clone()); Rc::new(move || {
         let k = chosen(); match sitl::find_binary(k, folder().as_deref()) {
             Some((p, from)) => { ui::set_text(&found, &format!("Program: {} ({})", p.display(), from.name())); ui::set_level(&found, "dim"); }
@@ -136,7 +136,8 @@ pub fn build(v: &Rc<View>) {
     let sc = gtk::ScrolledWindow::builder().child(&log).height_request(160).build(); sc.add_css_class("card-body"); sc.set_has_frame(true); out.append(&sc);
 
     let shown: Rc<RefCell<Option<Vec<u16>>>> = Default::default();
-    let draw = { let (m, list, log, out) = (v.m.clone(), list.clone(), log.clone(), out.clone()); Rc::new(move || {
+    let draw = { let (m, list, log, out) = (v.m.clone(), list.downgrade(), log.downgrade(), out.downgrade()); Rc::new(move || {
+        let (Some(list), Some(log), Some(out)) = (list.upgrade(), log.upgrade(), out.upgrade()) else { return };
         let Some(c) = m.try_ctx() else { return };
         // A simulator that ended by itself is removed, and its last words are kept.
         let dead: Vec<(u16, String, String)> = RUNNING.with_borrow(|r| r.iter().filter_map(|x| Some((x.sim.cfg.port(), x.sim.exited()?, x.sim.log(20)))).collect());

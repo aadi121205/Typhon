@@ -2,6 +2,7 @@
 use crate::{map::MapPane, procedures as pr};
 use gtk::prelude::*;
 use gtk4 as gtk;
+fn down(p: &gtk::glib::WeakRef<gtk::Popover>) { if let Some(p) = p.upgrade() { p.popdown(); } }
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Instant;
@@ -62,14 +63,14 @@ impl Actions {
         let saved = self.ctx.config.borrow().takeoff_alt as f64; let alt = spin("fly-takeoff-alt", 1.0, 1000.0, 1.0, if plane { self.ctx.config.borrow().extra.get("fly.takeoff_alt_plane").and_then(|s| s.parse().ok()).unwrap_or(50.0) } else { saved }); r.append(&alt); b.append(&r);
         let armed = st.is_some_and(|s| s.armed); let go = hold_button("fly-takeoff-go", if armed { "Take off" } else { "Arm and take off" }, 1.0, ""); go.add_css_class("danger-action"); b.append(&go);
         if plane { b.append(&ui::wrapped("The motor starts as soon as the plane is armed.", &["dim", "caption"])); }
-        let (c, p) = (self.ctx.clone(), pop.clone());
-        go.connect_confirmed(move |_| { p.popdown(); alt.update(); let a = alt.value(); c.save_config(|x| if plane { x.extra.insert("fly.takeoff_alt_plane".into(), a.to_string()); } else { x.takeoff_alt = a as f32; }); c.command("Taking off", move |v| pr::takeoff(v, a as f32, !armed)); });
+        let (c, p) = (self.ctx.clone(), pop.downgrade());
+        go.connect_confirmed(move |_| { down(&p); alt.update(); let a = alt.value(); c.save_config(|x| if plane { x.extra.insert("fly.takeoff_alt_plane".into(), a.to_string()); } else { x.takeoff_alt = a as f32; }); c.command("Taking off", move |v| pr::takeoff(v, a as f32, !armed)); });
         pop.set_child(Some(&b)); pop
     }
     #[allow(clippy::too_many_arguments)]
     fn number(self: &Rc<Self>, what: &str, v: f64, step: f64, max: f64, note: &str, ok: &'static str, f: fn(&Vehicle, f32) -> typhon_core::Result<()>, height: bool) -> gtk::Popover {
         let pop = gtk::Popover::new(); let b = ui::vbox(8); b.append(&ui::label(what, &["dim"])); let r = ui::hbox(8); let s = spin("fly-number", 0.0, max, step, v); s.set_hexpand(true); r.append(&s);
-        let (c, p, s2, m) = (self.ctx.clone(), pop.clone(), s.clone(), self.map.clone()); let go = Rc::new(move || { s2.update(); let x = s2.value() as f32; p.popdown(); if height { m.alt.set(x as f64); } c.command(ok, move |v| f(v, x)); });
+        let (c, p, s2, m) = (self.ctx.clone(), pop.downgrade(), s.downgrade(), self.map.clone()); let go = Rc::new(move || { let Some(s2) = s2.upgrade() else { return }; s2.update(); let x = s2.value() as f32; down(&p); if height { m.alt.set(x as f64); } c.command(ok, move |v| f(v, x)); });
         let g = go.clone(); let set = ui::button("Set", &["suggested-action"], move |_| g()); set.set_widget_name("fly-number-set"); r.append(&set); s.connect_activate(move |_| go()); b.append(&r); b.append(&ui::label(note, &["dim", "caption"])); pop.set_child(Some(&b)); pop
     }
     fn mission_menu(self: &Rc<Self>) -> gtk::Popover {
@@ -78,19 +79,19 @@ impl Actions {
         b.append(&ui::label(&if n == 0 { "No mission on the vehicle".into() } else { format!("{n} items on the vehicle, now at {cur}") }, &["dim"]));
         if n > 0 {
             let cap = |s: &str| if armed { let mut c = s.chars(); c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default() } else { format!("Arm and {s}") }; let secs = if armed { 0.5 } else { 1.0 };
-            let add = |name: &str, label: String, from: Option<u16>| { let h = hold_button(name, &label, secs, ""); if !armed { h.add_css_class("danger-action"); } let (c, p) = (self.ctx.clone(), pop.clone()); h.connect_confirmed(move |_| { p.popdown(); c.command("Mission running", move |v| pr::mission(v, from, !armed)); }); b.append(&h); };
+            let add = |name: &str, label: String, from: Option<u16>| { let h = hold_button(name, &label, secs, ""); if !armed { h.add_css_class("danger-action"); } let (c, p) = (self.ctx.clone(), pop.downgrade()); h.connect_confirmed(move |_| { down(&p); c.command("Mission running", move |v| pr::mission(v, from, !armed)); }); b.append(&h); };
             if cur > 1 { add("fly-resume", cap(&format!("resume at waypoint {cur}")), None); }
             add("fly-start", cap("start from the beginning"), Some(1));
-            let r = ui::hbox(8); let l = ui::label("Next waypoint", &["dim"]); l.set_hexpand(true); r.append(&l); let s = spin("fly-wp", 1.0, n as f64, 1.0, cur.max(1) as f64); r.append(&s); let (c, p) = (self.ctx.clone(), pop.clone());
-            let set = ui::button("Set", &["suggested-action"], move |_| { s.update(); let k = s.value() as u16; p.popdown(); c.command(&format!("Waypoint {k} is next"), move |v| v.set_current(k)); }); set.set_widget_name("fly-wp-set"); r.append(&set); b.append(&r);
+            let r = ui::hbox(8); let l = ui::label("Next waypoint", &["dim"]); l.set_hexpand(true); r.append(&l); let s = spin("fly-wp", 1.0, n as f64, 1.0, cur.max(1) as f64); r.append(&s); let (c, p) = (self.ctx.clone(), pop.downgrade());
+            let set = ui::button("Set", &["suggested-action"], move |_| { s.update(); let k = s.value() as u16; down(&p); c.command(&format!("Waypoint {k} is next"), move |v| v.set_current(k)); }); set.set_widget_name("fly-wp-set"); r.append(&set); b.append(&r);
         }
-        let r = ui::hbox(6); r.set_homogeneous(true); let (m, p) = (self.map.clone(), pop.clone()); let c = self.ctx.clone(); r.append(&ui::button("Read again", &["flat"], move |_| { p.popdown(); if let Some(v) = c.vehicle() { m.load(v.id); } }));
-        let (c, p) = (self.ctx.clone(), pop.clone()); r.append(&ui::button("Edit in Plan", &["flat"], move |_| { p.popdown(); c.show_page("plan"); })); b.append(&r);
+        let r = ui::hbox(6); r.set_homogeneous(true); let (m, p) = (self.map.clone(), pop.downgrade()); let c = self.ctx.clone(); r.append(&ui::button("Read again", &["flat"], move |_| { down(&p); if let Some(v) = c.vehicle() { m.load(v.id); } }));
+        let (c, p) = (self.ctx.clone(), pop.downgrade()); r.append(&ui::button("Edit in Plan", &["flat"], move |_| { down(&p); c.show_page("plan"); })); b.append(&r);
         pop.set_child(Some(&b)); pop
     }
     fn pick(self: &Rc<Self>, i: usize, at: &gtk::Button) {
         let (Some(v), Some(class)) = (self.ctx.vehicle(), self.class.get()) else { return }; let pop = gtk::Popover::new(); let f = gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).max_children_per_line(3).min_children_per_line(3).homogeneous(true).build();
-        for (_, m) in v.modes() { let (w, p, n) = (Rc::downgrade(self), pop.clone(), m.clone()); f.append(&ui::button(&m, &["flat"], move |_| { p.popdown(); let Some(a) = w.upgrade() else { return }; { let mut k = a.names.borrow_mut(); if let Some(x) = k.get_mut(i) { *x = n.clone(); } } let s = a.names.borrow().join(","); a.ctx.save_config(|c| { c.extra.insert(format!("fly.pins.{class:?}"), s); }); a.label_pins(); })); }
+        for (_, m) in v.modes() { let (w, p, n) = (Rc::downgrade(self), pop.downgrade(), m.clone()); f.append(&ui::button(&m, &["flat"], move |_| { down(&p); let Some(a) = w.upgrade() else { return }; { let mut k = a.names.borrow_mut(); if let Some(x) = k.get_mut(i) { *x = n.clone(); } } let s = a.names.borrow().join(","); a.ctx.save_config(|c| { c.extra.insert(format!("fly.pins.{class:?}"), s); }); a.label_pins(); })); }
         let b = ui::vbox(6); b.append(&ui::label("Mode for this button", &["dim"])); b.append(&f); pop.set_child(Some(&b)); pop.set_parent(at); pop.connect_closed(|p| { let p = p.clone(); gtk::glib::idle_add_local_once(move || if p.parent().is_some() { p.unparent(); }); }); pop.popup();
     }
     fn label_pins(&self) { for (b, n) in self.pins.iter().zip(self.names.borrow().iter()) { let l = ui::label(&n.replace('_', " "), &[]); l.set_xalign(0.5); l.set_ellipsize(gtk::pango::EllipsizeMode::End); b.set_child(Some(&l)); b.set_tooltip_text(Some(&format!("Mode {n}. Right click to choose another mode"))); } }

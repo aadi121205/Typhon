@@ -328,7 +328,7 @@ impl Page {
         { let (d, a) = (d.clone(), all.clone()); t.text("", -200, false, move |i| { let x = &d[i]; let name = docs.as_ref().and_then(|p| p.db.get(&x.name)).map(|m| m.display_name.clone()).unwrap_or_default(); match (x.file, x.here, x.skip) { (None, ..) => styled("Only here; stays as it is", "dim"), (_, _, Some(s)) if !a.get() => styled(format!("Skipped: {s}"), "dim"), (_, None, _) => styled("Not here yet; written once it appears", "warn"), _ => name.into() } }); }
         t.set_len(d.len()); let foot = ui::hbox(8); let k = named(gtk::CheckButton::with_label("Include sensor calibration and read-only values"), "compare-all"); let go = named(ui::button("", &["suggested-action"], |_| {}), "compare-stage"); let label = { let (d, go) = (d.clone(), go.clone()); move |all: bool| { let n = d.iter().filter(|x| x.loads(all)).count(); go.set_label(&format!("Stage {n} value{}", if n == 1 { "" } else { "s" })); go.set_sensitive(n > 0); } }; label(false);
         { let (t, a) = (t.clone(), all.clone()); k.connect_toggled(move |k| { a.set(k.is_active()); label(k.is_active()); t.refresh(); }); } foot.append(&k); foot.append(&spacer()); foot.append(&go); let s = sheet(&format!("{} differences to {file}", d.len()), 760, 560, &t.root, &foot);
-        let (p, s2) = (self.clone(), s.clone()); go.connect_clicked(move |_| { p.with_mut(|m| for x in d.iter().filter(|x| x.loads(all.get())) { if let Some(v) = x.file { m.stage(&x.name, v as f32) } }); s2.close(); p.after_edit(); }); s.present(Some(&self.ctx.window));
+        let (p, s2) = (self.clone(), s.downgrade()); go.connect_clicked(move |_| { p.with_mut(|m| for x in d.iter().filter(|x| x.loads(all.get())) { if let Some(v) = x.file { m.stage(&x.name, v as f32) } }); if let Some(s) = s2.upgrade() { s.close(); } p.after_edit(); }); s.present(Some(&self.ctx.window));
     }
 
     // Writing
@@ -343,9 +343,9 @@ impl Page {
         let foot = ui::hbox(8); let state = ui::wrapped("", &[]); state.set_hexpand(true); foot.append(&state); let undo = named(ui::button("Undo failed", &[], |_| {}), "review-undo"); undo.set_visible(false); foot.append(&undo); let go = named(ui::button("", &["suggested-action"], |_| {}), "review-write"); foot.append(&go);
         let s = sheet("Write to the vehicle", 760, 520, &t.root, &foot); let n = names.borrow().len(); go.set_label(&format!("Write {n} value{}", if n == 1 { "" } else { "s" })); t.set_len(n);
         { let c = self.ctx.clone(); let st = state.clone(); let armed = move || c.hub.snapshot(id).is_some_and(|s| s.armed); if armed() { ui::set_text(&st, "The vehicle is armed. Values take effect at once."); st.add_css_class("warn"); } }
-        { let (p, s) = (self.clone(), s.clone()); undo.connect_clicked(move |_| { { let mut ms = p.models.borrow_mut(); if let Some(m) = ms.iter_mut().find(|m| m.origin == Origin::Vehicle(id)) { m.staged.retain(|_, s| s.error.is_none()); } } p.after_edit(); s.close(); }); }
-        let stop: Rc<RefCell<Option<Arc<AtomicBool>>>> = Default::default(); let p = self.clone(); let s2 = s.clone();
-        go.connect_clicked(move |go| {
+        { let (p, s) = (self.clone(), s.downgrade()); undo.connect_clicked(move |_| { { let mut ms = p.models.borrow_mut(); if let Some(m) = ms.iter_mut().find(|m| m.origin == Origin::Vehicle(id)) { m.staged.retain(|_, s| s.error.is_none()); } } p.after_edit(); if let Some(s) = s.upgrade() { s.close(); } }); }
+        let stop: Rc<RefCell<Option<Arc<AtomicBool>>>> = Default::default(); let p = self.clone(); let s2 = s.downgrade();
+        go.connect_clicked(move |go| { let Some(s2) = s2.upgrade() else { return };
             if let Some(x) = stop.borrow().as_ref() { x.store(true, Relaxed); go.set_sensitive(false); return; }
             let todo: Vec<(String, f32)> = { let ms = p.models.borrow(); ms.iter().find(|m| m.origin == Origin::Vehicle(id)).map(|m| m.staged.iter().map(|(k, s)| (k.clone(), s.value)).collect()).unwrap_or_default() }; if todo.is_empty() { s2.close(); return; }
                 if !p.ctx.hub.vehicle_ids().contains(&id) { return p.ctx.error("That vehicle is not connected"); }

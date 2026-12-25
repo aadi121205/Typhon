@@ -92,7 +92,7 @@ fn fill_links(ctx: &Rc<Ctx>, b: &gtk::Box) {
         r.append(&t); let (c, f) = (ctx.clone(), refill.clone()); r.append(&ui::button("Disconnect", &[], move |_| { c.hub.disconnect(l.id); f(); })); b.append(&r); b.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
     }
     let e = gtk::Entry::builder().placeholder_text("udp:14550, tcp:host:5760, /dev/ttyACM0:115200").activates_default(true).hexpand(true).build(); if let Some(r) = ctx.config.borrow().connections.first() { e.set_text(r); }
-    let go = { let (c, e, f) = (ctx.clone(), e.clone(), refill.clone()); move || { c.connect(e.text().trim()); f(); } }; let g2 = go.clone(); e.connect_activate(move |_| g2()); let r = ui::hbox(6); r.append(&e); r.append(&ui::button("Connect", &["suggested-action"], move |_| go())); b.append(&r);
+    let go = { let (c, e, f) = (ctx.clone(), e.downgrade(), refill.clone()); move || { let Some(e) = e.upgrade() else { return }; c.connect(e.text().trim()); f(); } }; let g2 = go.clone(); e.connect_activate(move |_| g2()); let r = ui::hbox(6); r.append(&e); r.append(&ui::button("Connect", &["suggested-action"], move |_| go())); b.append(&r);
     let mut v: Vec<(String, String)> = typhon_firmware::ports::list().into_iter().map(|p| (format!("{}:115200", p.stable_path().display()), port_text(&p))).collect();
     for r in ctx.config.borrow().connections.iter() { if !v.iter().any(|x| x.0 == *r) { v.push((r.clone(), "Recent".into())); } }
     for (s, d) in v.into_iter().take(12) { let r = ui::vbox(0); r.append(&ui::label(&s, &[])); r.append(&ui::label(&d, &["dim", "caption"])); let x = gtk::Button::builder().child(&r).css_classes(["flat"]).build(); let (c, f) = (ctx.clone(), refill.clone()); x.connect_clicked(move |_| { c.connect(&s); f(); }); b.append(&x); }

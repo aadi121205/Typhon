@@ -2,6 +2,7 @@
 use crate::procedures as pr;
 use gtk::{glib, prelude::*};
 use gtk4 as gtk;
+fn down(p: &gtk::glib::WeakRef<gtk::Popover>) { if let Some(p) = p.upgrade() { p.popdown(); } }
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -128,12 +129,12 @@ impl MapPane {
         for (id, name, need) in [("osm", "OpenStreetMap", false), ("esri", "Satellite (Esri)", false), ("mapbox-satellite", "Satellite (Mapbox)", true), ("mapbox-hybrid", "Satellite with labels (Mapbox)", true)] {
             if need && !has { continue; }
             let r = gtk::CheckButton::builder().label(name).active(cur == id).build(); if let Some(f) = &first { r.set_group(Some(f)); } else { first = Some(r.clone()); }
-            let (w, p) = (Rc::downgrade(self), pop.clone()); r.connect_toggled(move |r| if r.is_active() { if let Some(m) = w.upgrade() { m.use_source(id); p.popdown(); } }); b.append(&r);
+            let (w, p) = (Rc::downgrade(self), pop.downgrade()); r.connect_toggled(move |r| if r.is_active() { if let Some(m) = w.upgrade() { m.use_source(id); down(&p); } }); b.append(&r);
         }
         if !has { b.append(&ui::wrapped("Mapbox appears here once mapbox_token is set in the settings file.", &["dim", "caption"])); }
         b.append(&gtk::Separator::new(gtk::Orientation::Horizontal)); b.append(&ui::label("Own tile server", &["dim", "caption"]));
         let e = gtk::Entry::builder().placeholder_text("https://host/{z}/{x}/{y}.png").text(&self.ctx.config.borrow().map_url_template).width_chars(30).build();
-        let (w, p, e2) = (Rc::downgrade(self), pop.clone(), e.clone()); let go = move || if let Some(m) = w.upgrade() { let t = e2.text().trim().to_string(); let mut c = m.ctx.config.borrow().clone(); c.map_url_template = t.clone(); match source(&c, "custom") { Ok(_) => { m.ctx.config.borrow_mut().map_url_template = t; m.use_source("custom"); p.popdown(); } Err(x) => m.ctx.error(&x) } };
+        let (w, p, e2) = (Rc::downgrade(self), pop.downgrade(), e.downgrade()); let go = move || if let (Some(m), Some(e2)) = (w.upgrade(), e2.upgrade()) { let t = e2.text().trim().to_string(); let mut c = m.ctx.config.borrow().clone(); c.map_url_template = t.clone(); match source(&c, "custom") { Ok(_) => { m.ctx.config.borrow_mut().map_url_template = t; m.use_source("custom"); down(&p); } Err(x) => m.ctx.error(&x) } };
         let g = go.clone(); e.connect_activate(move |_| g()); let r = ui::hbox(6); r.append(&e); let u = ui::button("Use", &[], move |_| go()); if cur == "custom" { u.add_css_class("suggested-action"); } r.append(&u); b.append(&r);
         let off = gtk::CheckButton::builder().label("Offline: only maps seen before").active(self.ctx.config.borrow().offline).build(); let w = Rc::downgrade(self);
         off.connect_toggled(move |o| if let Some(m) = w.upgrade() { let on = o.is_active(); m.map.set_offline(on); if let Some(t) = &m.ctx.terrain { t.set_offline(on); } m.ctx.save_config(|c| c.offline = on); }); b.append(&off);
@@ -178,26 +179,26 @@ impl MapPane {
                 if !rover { let r = ui::hbox(8); r.append(&ui::label("Altitude, m above home", &["dim"])); r.append(&alt); b.append(&r); }
                 let dist = s.lat.zip(s.lon).map(|(a, o)| tm::geo::format_distance(LatLon::new(a, o).distance_m(pos))).unwrap_or_default();
                 let go = gtk::Button::builder().label(format!("{} here{name}, {dist}", if rover { "Drive" } else { "Fly" })).css_classes(["suggested-action"]).build(); go.set_widget_name("fly-here");
-                let (w, p, a) = (Rc::downgrade(self), pop.clone(), alt.clone());
-                let send = move || { p.popdown(); if let Some(m) = w.upgrade() { let z = (!rover).then_some(a.value() as f32); m.alt.set(a.value()); m.ctx.command("On the way", move |v| pr::go_here(v, pos.lat, pos.lon, z)); } };
+                let (w, p, a) = (Rc::downgrade(self), pop.downgrade(), alt.downgrade());
+                let send = move || { down(&p); if let (Some(m), Some(a)) = (w.upgrade(), a.upgrade()) { let z = (!rover).then_some(a.value() as f32); m.alt.set(a.value()); m.ctx.command("On the way", move |v| pr::go_here(v, pos.lat, pos.lon, z)); } };
                 let s2 = send.clone(); go.connect_clicked(move |_| s2()); alt.connect_activate(move |a| { a.update(); send(); }); b.append(&go);
             }
             let sep = || gtk::Separator::new(gtk::Orientation::Horizontal);
             if let Some(MapItem::Waypoint(i)) = item { if let Some(n) = self.sequence.borrow().get(i).copied() {
-                let p = pop.clone(); let c = self.ctx.clone(); b.append(&ui::button(&format!("Make waypoint {n} the next one"), &["flat"], move |_| { p.popdown(); c.command(&format!("Waypoint {n} is next"), move |v| v.set_current(n)); }));
+                let p = pop.downgrade(); let c = self.ctx.clone(); b.append(&ui::button(&format!("Make waypoint {n} the next one"), &["flat"], move |_| { down(&p); c.command(&format!("Waypoint {n} is next"), move |v| v.set_current(n)); }));
             } }
             b.append(&sep());
-            let (p, c) = (pop.clone(), self.ctx.clone()); b.append(&ui::button("Point the camera here", &["flat"], move |_| { p.popdown(); c.command("Camera points at the place", move |v| v.set_roi(pos.lat, pos.lon, 0.0)); }));
-            let (p, c) = (pop.clone(), self.ctx.clone()); b.append(&ui::button("Stop pointing", &["flat"], move |_| { p.popdown(); c.command("Camera released", pr::point_nowhere); }));
+            let (p, c) = (pop.downgrade(), self.ctx.clone()); b.append(&ui::button("Point the camera here", &["flat"], move |_| { down(&p); c.command("Camera points at the place", move |v| v.set_roi(pos.lat, pos.lon, 0.0)); }));
+            let (p, c) = (pop.downgrade(), self.ctx.clone()); b.append(&ui::button("Stop pointing", &["flat"], move |_| { down(&p); c.command("Camera released", pr::point_nowhere); }));
             if let Some(h) = s.home {
                 // Moves the place RTL returns to, so it takes a hold.
                 let hb = HoldButton::new("Set home here"); hb.add_css_class("fly-plain"); hb.set_hold_time(0.5); hb.set_size_request(-1, 40); hb.set_tooltip_text(Some("RTL will return to this place. The home height stays as it is.")); hb.set_widget_name("fly-home-here");
-                let (p, c) = (pop.clone(), self.ctx.clone()); hb.connect_confirmed(move |_| { p.popdown(); c.command("Home moved; RTL returns there", move |v| v.set_home(pos.lat, pos.lon, h.2)); }); b.append(&hb);
+                let (p, c) = (pop.downgrade(), self.ctx.clone()); hb.connect_confirmed(move |_| { down(&p); c.command("Home moved; RTL returns there", move |v| v.set_home(pos.lat, pos.lon, h.2)); }); b.append(&hb);
             }
             b.append(&sep());
         }
-        let text = format!("{:.7}, {:.7}", pos.lat, pos.lon); let (p, c) = (pop.clone(), self.ctx.clone());
-        b.append(&ui::button(&format!("Copy {:.5}, {:.5}", pos.lat, pos.lon), &["flat"], move |x| { x.clipboard().set_text(&text); p.popdown(); c.toast("Coordinates copied"); }));
+        let text = format!("{:.7}, {:.7}", pos.lat, pos.lon); let (p, c) = (pop.downgrade(), self.ctx.clone());
+        b.append(&ui::button(&format!("Copy {:.5}, {:.5}", pos.lat, pos.lon), &["flat"], move |x| { x.clipboard().set_text(&text); down(&p); c.toast("Coordinates copied"); }));
         pop.set_child(Some(&b)); pop.set_parent(&host);
         let q = self.map.compute_point(&host, &gtk::graphene::Point::new(at.x as f32, at.y as f32)).unwrap_or_else(|| gtk::graphene::Point::new(at.x as f32, at.y as f32));
         pop.set_pointing_to(Some(&gtk::gdk::Rectangle::new(q.x() as i32, q.y() as i32, 1, 1)));

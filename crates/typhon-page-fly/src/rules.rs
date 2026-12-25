@@ -106,8 +106,8 @@ pub fn edit(ctx: &Rc<Ctx>, saved: impl Fn(Vec<Rule>) + 'static) {
             for (l, w) in [("after, s", &hold), ("again every, s", &repeat)] { low.append(&ui::label(l, &["dim", "caption"])); low.append(w); }
             let space = ui::hbox(0); space.set_hexpand(true); low.append(&space);
             let row = Rc::new(Row { root: root.clone(), when: when.clone(), text, level, speak, hold, repeat });
-            let (l2, rows2, me, none2) = (list.clone(), rows.clone(), Rc::downgrade(&row), none.clone());
-            let del = ui::icon_button("user-trash-symbolic", "Remove this warning", move |_| if let Some(me) = me.upgrade() { l2.remove(&me.root); rows2.borrow_mut().retain(|r| !Rc::ptr_eq(r, &me)); none2.set_visible(rows2.borrow().is_empty()); }); del.add_css_class("flat"); low.append(&del); root.append(&low);
+            let (l2, rows2, me, none2) = (list.downgrade(), Rc::downgrade(&rows), Rc::downgrade(&row), none.clone());
+            let del = ui::icon_button("user-trash-symbolic", "Remove this warning", move |_| if let (Some(me), Some(rows2), Some(l2)) = (me.upgrade(), rows2.upgrade(), l2.upgrade()) { l2.remove(&me.root); rows2.borrow_mut().retain(|r| !Rc::ptr_eq(r, &me)); none2.set_visible(rows2.borrow().is_empty()); }); del.add_css_class("flat"); low.append(&del); root.append(&low);
             let e2 = error.clone(); when.connect_changed(move |w| { let t = w.text(); let bad = (!t.trim().is_empty()).then(|| parse(&t).err()).flatten(); e2.set_text(&bad.as_deref().map(|e| format!("{t}: {e}")).unwrap_or_default()); ui::set_level(w, if bad.is_some() { "danger" } else { "" }); });
             list.append(&root); rows.borrow_mut().push(row); none.set_visible(false);
         })
@@ -119,10 +119,10 @@ pub fn edit(ctx: &Rc<Ctx>, saved: impl Fn(Vec<Rule>) + 'static) {
     let help = gtk::Expander::builder().label("Values you can use").child(&names).build();
     let body = ui::vbox(8); ui::margins(&body, 12); body.append(&none); body.append(&list); body.append(&help);
     let add = { let f = add_row.clone(); ui::button("Add a warning", &[], move |_| f(&Rule::default())) }; add.set_widget_name("fly-rule-add");
-    let save = { let (c, rows, d, error) = (ctx.clone(), rows.clone(), dialog.clone(), error.clone()); ui::button("Save", &["suggested-action"], move |_| {
+    let save = { let (c, rows, d, error) = (ctx.clone(), rows.clone(), dialog.downgrade(), error.clone()); ui::button("Save", &["suggested-action"], move |_| {
         let rules: Vec<Rule> = rows.borrow().iter().map(|r| r.rule()).filter(|r| !r.when.is_empty()).collect();
         if let Some((r, e)) = rules.iter().find_map(|r| parse(&r.when).err().map(|e| (r, e))) { return error.set_text(&format!("{}: {e}", r.when)); }
-        match serde_json::to_string(&rules) { Ok(s) => { c.save_config(|c| { c.extra.insert(KEY.into(), s); }); saved(rules); d.close(); } Err(e) => error.set_text(&e.to_string()) }
+        match serde_json::to_string(&rules) { Ok(s) => { c.save_config(|c| { c.extra.insert(KEY.into(), s); }); saved(rules); if let Some(d) = d.upgrade() { d.close(); } } Err(e) => error.set_text(&e.to_string()) }
     }) }; save.set_widget_name("fly-rule-save");
     let foot = ui::hbox(8); ui::margins(&foot, 12); foot.set_margin_top(0); foot.append(&add); error.set_hexpand(true); foot.append(&error); foot.append(&save);
     let v = ui::vbox(0); v.add_css_class("fly-dialog"); v.append(&adw::HeaderBar::new()); v.append(&ui::scroll(&body)); v.append(&foot);

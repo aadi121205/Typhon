@@ -1,8 +1,7 @@
 //! MAVLink FTP client: burst reads with gap repair, writes, directory listing.
 use crate::frame::Frame;
-use crate::{Error, Progress, Result, Vehicle};
+use crate::{Error, Frames, Progress, Result, Vehicle};
 use std::collections::BTreeMap;
-use std::sync::{mpsc::Receiver, Arc};
 use std::time::{Duration, Instant};
 
 const FTP: u32 = 110;
@@ -24,7 +23,7 @@ fn first_seq() -> u16 {
     use std::sync::{atomic::{AtomicU16, Ordering}, OnceLock}; static BASE: OnceLock<u16> = OnceLock::new(); static NEXT: AtomicU16 = AtomicU16::new(0);
     let b = *BASE.get_or_init(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u16).unwrap_or(1)); b.wrapping_add(NEXT.fetch_add(4099, Ordering::Relaxed))
 }
-pub struct Ftp<'a> { v: &'a Vehicle, rx: Receiver<Arc<Frame>>, seq: u16 }
+pub struct Ftp<'a> { v: &'a Vehicle, rx: Frames, seq: u16 }
 impl<'a> Ftp<'a> {
     pub fn new(v: &'a Vehicle) -> Self { Self { rx: v.hub.tap(Some(v.id.sys), &[FTP]), v, seq: first_seq() } }
     fn send(&mut self, op: u8, session: u8, offset: u32, size: u8, data: &[u8]) -> u16 {

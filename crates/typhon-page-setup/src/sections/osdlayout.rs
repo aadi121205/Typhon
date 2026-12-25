@@ -109,7 +109,7 @@ fn msp_only(item: &str) -> bool { matches!(item, "CRSSHAIR" | "HOMEDIST" | "HOME
 fn uses_msp(get: impl Fn(&str) -> Option<f32>) -> bool { get("OSD_TYPE") == Some(3.0) || (0..=9).any(|n| matches!(get(&format!("SERIAL{n}_PROTOCOL")).map(|v| v as i32), Some(32 | 33))) }
 
 /// Columns and rows for OSDn_TXT_RES.
-fn grid(res: u8) -> (i32, i32) { match res { 1 => (50, 18), 2 => (60, 22), _ => (30, 16) } }
+fn grid(res: u8) -> (i32, i32) { match res { 1 => (50, 18), 2 => (60, 22), 3 => (53, 20), _ => (30, 16) } }
 
 #[derive(Debug, Clone, PartialEq)]
 struct Item { name: String, on: bool, x: i32, y: i32 }
@@ -374,6 +374,6 @@ mod tests {
         assert!(!uses_msp(|n| (n == "OSD_TYPE").then_some(1.0))); assert!(uses_msp(|n| (n == "OSD_TYPE").then_some(3.0))); assert!(uses_msp(|n| (n == "SERIAL2_PROTOCOL").then_some(33.0)));
     }
     #[test] fn grids_fit() {
-        for res in 0..3 { let (c, r) = grid(res); let (cw, ch, left) = geometry(700.0, 330.0, c, r); assert!(cw * c as f64 <= 700.1 && ch * r as f64 <= 330.1 && left >= 0.0); }
+        for res in 0..4 { let (c, r) = grid(res); let (cw, ch, left) = geometry(700.0, 330.0, c, r); assert!(cw * c as f64 <= 700.1 && ch * r as f64 <= 330.1 && left >= 0.0); }
     }
 }

@@ -8,10 +8,12 @@ pub struct LogEntry { pub id: u16, pub size: u32, pub time_utc: Option<u32> }
 const CHUNK: u32 = 90;
 
 impl Vehicle {
+    /// Stop a log transfer. ArduPilot answers no log request while it still sends to a program that was killed.
+    fn end_logs(&self) { self.hub.send_raw(self.id.sys, 122, &[self.id.sys, self.id.comp]); }
     pub fn list_logs(&self) -> Result<Vec<LogEntry>> {
         let rx = self.hub.tap(Some(self.id.sys), &[118]); let mut v: Vec<LogEntry> = vec![]; let mut total = None; let mut tries = 0;
         let ask = |a: u16, b: u16| { let (a, b) = (a.to_le_bytes(), b.to_le_bytes()); self.hub.send_raw(self.id.sys, 117, &[a[0], a[1], b[0], b[1], self.id.sys, self.id.comp]) };
-        ask(0, 0xffff);
+        self.end_logs(); ask(0, 0xffff);
         loop {
             match rx.recv_timeout(Duration::from_millis(1500)) {
                 Ok(f) => {
@@ -19,15 +21,16 @@ impl Vehicle {
                     if !v.iter().any(|l| l.id == id) { v.push(LogEntry { id, size, time_utc: (time > 0).then_some(time) }); }
                     if v.len() >= n as usize { break; }
                 }
-                Err(_) => { tries += 1; if tries > 4 { if total.is_some() && !v.is_empty() { break; } return Err(Error::Timeout("log list".into())); } ask(0, 0xffff); }
+                Err(_) => { tries += 1; if tries > 4 { if total.is_some() && !v.is_empty() { break; } return Err(Error::Timeout("log list".into())); } self.end_logs(); ask(0, 0xffff); }
             }
         }
         v.sort_by_key(|l| l.id); Ok(v)
     }
     pub fn download_log(&self, log: &LogEntry, path: &std::path::Path, progress: Progress) -> Result<()> {
         if log.size == 0 { return Err(Error::Invalid("this log is empty".into())); }
-        let part = path.with_extension("part"); let mut out = std::fs::File::create(&part)?; let r = self.pull(log, &mut out, progress);
-        self.hub.send_raw(self.id.sys, 122, &[self.id.sys, self.id.comp]);
+        let part = path.with_extension("part"); let mut out = std::fs::File::create(&part)?; self.end_logs(); let r = self.pull(log, &mut out, progress);
+        // The program may exit right after this, so give the link time to send it.
+        self.end_logs(); std::thread::sleep(Duration::from_millis(60));
         match r { Ok(()) => { out.sync_all()?; std::fs::rename(&part, path)?; Ok(()) } Err(e) => { let _ = std::fs::remove_file(&part); Err(e) } }
     }
     fn pull(&self, log: &LogEntry, out: &mut std::fs::File, progress: Progress) -> Result<()> {
@@ -47,6 +50,7 @@ impl Vehicle {
                 }
                 Err(_) => {
                     stalls += 1; if stalls > 12 { return Err(Error::Timeout(format!("log {}", log.id))); }
+                    if !progress((got as u64 * CHUNK as u64).min(log.size as u64), log.size as u64) { return Err(Error::Cancelled); }
                     while first < n && have[first] { first += 1; } let mut e = first; while e < n && !have[e] { e += 1; }
                     ask(first as u32 * CHUNK, (e - first) as u32 * CHUNK);
                 }

@@ -78,7 +78,7 @@ pub fn run(cx: &Cx, c: Cmd) -> Res {
             for w in which { match w.as_str() { "all" => pick.extend(all.iter().filter(|l| l.size > 0).cloned()), "latest" => pick.extend(all.iter().filter(|l| l.size > 0).max_by_key(|l| l.id).cloned()), n => { let id: u16 = n.parse().map_err(|_| format!("'{n}' is not a log number"))?; pick.push(all.iter().find(|l| l.id == id).cloned().ok_or(format!("log {id} does not exist"))?); } } }
             if pick.is_empty() { return Err("no logs to download".into()); }
             std::fs::create_dir_all(&dir).map_err(s)?;
-            for l in pick { let p = dir.join(format!("log-{}-{}.bin", v.id.sys, l.id)); if p.exists() { cx.confirm(&format!("{} exists. Replace it?", p.display()))?; } v.download_log(&l, &p, &mut bar(&format!("Log {}", l.id))).map_err(s)?; out!("{}", p.display()); }
+            for l in pick { let p = dir.join(format!("log-{}-{}.bin", v.id.sys, l.id)); if p.exists() { cx.confirm(&format!("{} exists. Replace it?", p.display()))?; } { let stop = crate::radio::CtrlC::catch(); let label = format!("Log {}", l.id); let mut b = bar(&label); v.download_log(&l, &p, &mut |x, y| b(x, y) && !stop.token.is_cancelled()).map_err(s)?; } out!("{}", p.display()); }
         }
         Cmd::Erase => { let v = cx.vehicle()?; let n = v.list_logs().map_err(s)?.len(); cx.confirm(&format!("Delete all {n} logs on the vehicle? This cannot be undone."))?; v.erase_logs(); std::thread::sleep(std::time::Duration::from_secs(2)); out!("Erase requested."); }
         Cmd::Info { file } => {

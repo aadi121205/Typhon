@@ -18,7 +18,7 @@ pub mod state;
 pub mod terrain;
 pub mod vehicle;
 
-pub use hub::{Event, Hub, LinkInfo, LinkState, MsgStat, Replay};
+pub use hub::{Event, Frames, Hub, LinkInfo, LinkState, MsgStat, Replay};
 pub use frame::Frame;
 pub use link::LinkSpec;
 pub use mavlink::dialects::ardupilotmega as dialect;
