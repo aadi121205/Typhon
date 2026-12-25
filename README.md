@@ -32,8 +32,31 @@ Real aircraft, changing settings on real hardware, complete accelerometer, radio
 
 Needs GTK 4.16 and libadwaita 1.7 or newer, and GStreamer. The prebuilt files are made on Ubuntu 26.04 and need a distribution at least that new; otherwise build from source.
 
+### With apt
+
+This also brings updates. The repository is shared with [amlite](https://github.com/aadi121205/amlite), so its key and source file carry that name.
+
 ```sh
-sudo apt install ./typhon-gcs_*_amd64.deb     # Ubuntu 26.04
+sudo install -d -m 0755 /etc/apt/keyrings
+sudo curl -fsSL https://repo.aadityabhatia.com/apt/amlite.gpg -o /etc/apt/keyrings/amlite.gpg
+sudo tee /etc/apt/sources.list.d/amlite.sources >/dev/null <<'SRC'
+Types: deb
+URIs: https://repo.aadityabhatia.com/apt
+Suites: stable
+Components: main
+Signed-By: /etc/apt/keyrings/amlite.gpg
+SRC
+sudo apt update && sudo apt install typhon-gcs
+```
+
+The key's fingerprint is `812D 2163 8D80 E985 BD04 3E99 5656 25AE 7750 2805`; check it with `gpg --show-keys /etc/apt/keyrings/amlite.gpg`.
+
+### From a downloaded file
+
+Download it from [Releases](https://github.com/aadi121205/Typhon/releases), then run
+
+```sh
+sudo apt install ./typhon-gcs_*_amd64.deb
 ```
 
 or unpack the `.tar.gz` and run `scripts/install.sh` (installs to `~/.local`).
