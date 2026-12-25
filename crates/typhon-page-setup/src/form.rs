@@ -93,7 +93,7 @@ impl View {
         let sub = [name, if meta.as_ref().is_some_and(|d| d.reboot_required) { "needs a restart" } else { "" }].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · ");
         let tl = ui::wrapped(&title, &[]); left.append(&tl); if !self.compact && !help.is_empty() && help != title { left.append(&ui::wrapped(&help, &["dim", "caption"])); } let sl = ui::label(&sub, &["param-name"]); sl.set_ellipsize(gtk::pango::EllipsizeMode::End); left.append(&sl);
         let tip = format!("{name}\n{doc}{}{}{}", if range.is_empty() { String::new() } else { format!("\nUsual range {range} {units}") }, self.m.param(name).and_then(|p| p.default).map(|d| format!("\nDefault {}", format_value(d))).unwrap_or_default(), if self.compact && !help.is_empty() && !doc.contains(&help) { format!("\n{help}") } else { String::new() }); left.set_tooltip_text(Some(tip.trim()));
-        r.append(&left); let c = self.control(name, meta.as_ref()); c.set_valign(gtk::Align::Center); if self.compact { c.set_width_request(172); } else { c.set_width_request(250); } r.append(&c); to.append(&r);
+        r.append(&left); let c = self.control(name, meta.as_ref()); c.set_valign(gtk::Align::Center); if c.is::<gtk::Switch>() { c.set_halign(gtk::Align::End); } else if self.compact { c.set_width_request(172); } else { c.set_width_request(250); } r.append(&c); to.append(&r);
         let (f, w, n) = (self.f.clone(), r.downgrade(), name.to_string()); self.on_sync(move || if let Some(r) = w.upgrade() { mark(&r, f.is_staged(&n)); }); true
     }
     /// Rows for every parameter with one of these prefixes that is not in `skip`.

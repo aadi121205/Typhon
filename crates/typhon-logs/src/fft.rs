@@ -62,10 +62,30 @@ pub struct Peak {
 
 type Axes = [Vec<f64>; 3];
 
-/// Evenly sampled stretch, rad/s.
-struct Run {
-    rate_hz: f64,
-    axes: Axes,
+/// Which sensor to analyse.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize)]
+pub enum Sensor {
+    #[default]
+    Gyro,
+    Accel,
+}
+
+impl Sensor {
+    /// From the stored value to the unit of the spectrum: deg/s for gyros, m/s^2 for accelerometers.
+    pub(crate) fn scale(self) -> f64 {
+        match self {
+            Sensor::Gyro => 180.0 / std::f64::consts::PI,
+            Sensor::Accel => 1.0,
+        }
+    }
+}
+
+/// Evenly sampled stretch, rad/s or m/s^2.
+pub(crate) struct Run {
+    /// Time of the first sample, seconds since boot.
+    pub(crate) start: f64,
+    pub(crate) rate_hz: f64,
+    pub(crate) axes: Axes,
 }
 
 impl Spectrum {
@@ -107,26 +127,50 @@ impl DataflashLog {
         source: GyroSource,
         options: &SpectrumOptions,
     ) -> Vec<Spectrum> {
-        let gyros = match source {
-            GyroSource::Batch => self.batch_runs(options),
-            GyroSource::Raw => self.message_runs("GYR", "SampleUS", options),
-            GyroSource::Imu => self.message_runs("IMU", "TimeUS", options),
-        };
-        gyros
+        self.sensor_runs(Sensor::Gyro, source, options)
             .into_iter()
             .filter_map(|(instance, runs)| average(source, instance, &runs, options.window))
             .collect()
     }
 
+    /// Continuous stretches of samples by instance.
+    pub(crate) fn sensor_runs(
+        &self,
+        sensor: Sensor,
+        source: GyroSource,
+        options: &SpectrumOptions,
+    ) -> Vec<(i64, Vec<Run>)> {
+        match (source, sensor) {
+            (GyroSource::Batch, _) => self.batch_runs(sensor, options),
+            (GyroSource::Raw, Sensor::Gyro) => {
+                self.message_runs("GYR", "SampleUS", ["GyrX", "GyrY", "GyrZ"], options)
+            }
+            (GyroSource::Raw, Sensor::Accel) => {
+                self.message_runs("ACC", "SampleUS", ["AccX", "AccY", "AccZ"], options)
+            }
+            (GyroSource::Imu, Sensor::Gyro) => {
+                self.message_runs("IMU", "TimeUS", ["GyrX", "GyrY", "GyrZ"], options)
+            }
+            (GyroSource::Imu, Sensor::Accel) => {
+                self.message_runs("IMU", "TimeUS", ["AccX", "AccY", "AccZ"], options)
+            }
+        }
+    }
+
     /// Batches of 16-bit samples: a header, then blocks of 32 samples per axis with the same batch number.
-    fn batch_runs(&self, options: &SpectrumOptions) -> Vec<(i64, Vec<Run>)> {
-        const GYRO: i64 = 1; // IMU_SENSOR_TYPE_GYRO
+    fn batch_runs(&self, sensor: Sensor, options: &SpectrumOptions) -> Vec<(i64, Vec<Run>)> {
+        // IMU_SENSOR_TYPE
+        let wanted: i64 = match sensor {
+            Sensor::Accel => 0,
+            Sensor::Gyro => 1,
+        };
         struct Batch {
             number: i64,
             instance: i64,
             multiplier: f64,
             rate_hz: f64,
             samples: usize,
+            start: f64,
             axes: Axes,
         }
         let mut gyros: Vec<(i64, Vec<Run>)> = Vec::new();
@@ -138,6 +182,7 @@ impl DataflashLog {
                     &mut gyros,
                     b.instance,
                     Run {
+                        start: b.start,
                         rate_hz: b.rate_hz,
                         axes: b.axes,
                     },
@@ -157,7 +202,7 @@ impl DataflashLog {
                 let in_range = options
                     .time_range
                     .is_none_or(|(a, b)| r.time().is_some_and(|t| t >= a && t <= b));
-                if r.int("type") != Some(GYRO) || !in_range {
+                if r.int("type") != Some(wanted) || !in_range {
                     continue;
                 }
                 let fields = (
@@ -178,6 +223,11 @@ impl DataflashLog {
                         multiplier,
                         rate_hz,
                         samples,
+                        start: r
+                            .raw("SampleUS")
+                            .map(|v| v * 1e-6)
+                            .or_else(|| r.time())
+                            .unwrap_or_default(),
                         axes: Default::default(),
                     });
                 }
@@ -204,6 +254,7 @@ impl DataflashLog {
         &self,
         message: &str,
         time_field: &str,
+        names: [&str; 3],
         options: &SpectrumOptions,
     ) -> Vec<(i64, Vec<Run>)> {
         let mut instances: Vec<Option<i64>> = self
@@ -226,7 +277,7 @@ impl DataflashLog {
                 .filter_map(|r| {
                     Some((
                         r.raw(time_field)? * 1e-6,
-                        [r.raw("GyrX")?, r.raw("GyrY")?, r.raw("GyrZ")?],
+                        [r.raw(names[0])?, r.raw(names[1])?, r.raw(names[2])?],
                     ))
                 })
                 .collect();
@@ -246,7 +297,16 @@ impl DataflashLog {
             for run in samples.chunk_by(continuous).filter(|r| r.len() >= 32) {
                 let rate_hz = (run.len() - 1) as f64 / (run[run.len() - 1].0 - run[0].0);
                 let axes = std::array::from_fn(|a| run.iter().map(|s| s.1[a]).collect());
-                push_run(&mut gyros, instance.unwrap_or(0), Run { rate_hz, axes });
+                let start = run[0].0;
+                push_run(
+                    &mut gyros,
+                    instance.unwrap_or(0),
+                    Run {
+                        start,
+                        rate_hz,
+                        axes,
+                    },
+                );
             }
         }
         gyros
@@ -336,6 +396,7 @@ mod tests {
                 .collect()
         };
         let run = Run {
+            start: 0.0,
             rate_hz: rate,
             axes: [sine(80.0), sine(200.0), vec![0.3; 8192]],
         };

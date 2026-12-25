@@ -1,6 +1,6 @@
 [package]
 name = "typhon-core"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 license.workspace = true
 [dependencies]
@@ -11,4 +11,5 @@ serde_json.workspace = true
 sha2 = "0.11.3"
 thiserror.workspace = true
 toml = "1.2.3"
-typhon-plan = { version = "0.1.1", path = "../typhon-plan" }
+typhon-dronecan = { path = "../typhon-dronecan" }
+typhon-plan = { version = "0.2.0", path = "../typhon-plan" }

@@ -102,5 +102,20 @@ impl<'a> Ftp<'a> {
             }
         }
     }
+    /// For operations that must not run twice: repeats keep their number, so the vehicle only repeats its answer.
+    fn call_once(&mut self, what: &str, op: u8, data: &[u8]) -> Result<()> {
+        if data.len() > 239 { return Err(Error::Invalid("path too long".into())); }
+        let before = self.seq;
+        for _ in 0..5 {
+            self.seq = before; let s = self.send(op, 0, 0, data.len() as u8, data); let end = Instant::now() + Duration::from_millis(700);
+            while let Ok(f) = self.rx.recv_timeout(end.saturating_duration_since(Instant::now())) {
+                let r = parse(&f); if r.req != op || r.seq != s.wrapping_add(1) { continue; }
+                return if r.op == 128 { Ok(()) } else { Err(Error::Rejected { what: what.into(), result: nak(&r.data), reason: String::new() }) };
+            }
+        }
+        Err(Error::Timeout(what.into()))
+    }
+    pub fn mkdir(&mut self, path: &str) -> Result<()> { self.call_once(path, 9, path.as_bytes()) }
+    pub fn rename(&mut self, from: &str, to: &str) -> Result<()> { let mut d = from.as_bytes().to_vec(); d.push(0); d.extend(to.as_bytes()); self.call_once(from, 13, &d) }
     pub fn remove(&mut self, path: &str) -> Result<()> { self.call(path, 8, 0, 0, path.len() as u8, path.as_bytes()).map(|_| ()) }
 }

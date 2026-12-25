@@ -10,23 +10,23 @@ A Linux-native ground control station for [ArduPilot](https://ardupilot.org), wr
 
 | Page | Contents |
 |---|---|
-| **Fly** | HUD, live values, map, modes, arm, take off, go-to, RTL, land, messages, video, joystick, log replay |
+| **Fly** | HUD, live values, map, modes, arm, take off, go-to, RTL, land, messages, video, joystick, log replay, pre-flight checklist, own warnings, follow-me, obstacle radar, ESC telemetry |
 | **Plan** | Missions, fences, rally points, camera surveys, elevation profile; reads and writes Mission Planner and QGroundControl files |
-| **Setup** | Frame, radio, accelerometer, compass, modes, battery, failsafes, outputs, motor test, firmware, RTK, SiK radios |
+| **Setup** | Frame, radio, accelerometer, compass, modes, battery, failsafes, outputs, motor test, firmware, DroneCAN devices, OSD layout editor, Lua scripts, simulator, RTK (NTRIP or your own u-blox base), SiK radios (link test, presets, pairing, backup, encryption, firmware) |
 | **Tune** | Gains with live plots |
 | **Params** | Search, documentation, staged edits, compare, save and load |
-| **Logs** | Download, plot and analyse dataflash logs |
+| **Logs** | Download, plot and analyse dataflash logs; compass calibration from a flight, spectrogram and notch filter, step response, photo geotagging, Google Earth export, comparison, report |
 | **Inspect** | Live MAVLink messages and rates |
 
 | Plan | Setup | Tune (light) |
 |---|---|---|
 | ![Plan](docs/screenshots/plan.png) | ![Setup](docs/screenshots/setup.png) | ![Tune](docs/screenshots/tune-light.png) |
 
-Dangerous actions need a press and hold. Connections: serial, UDP and TCP, with several vehicles at once, forwarding, NTRIP corrections and message signing.
+Dangerous actions need a press and hold. Connections: serial, UDP and TCP, with several vehicles at once, forwarding, NTRIP corrections and message signing. Typhon also sends terrain heights to vehicles that ask for them.
 
 ### Not tested yet
 
-Real aircraft, changing settings on real hardware, complete accelerometer, radio and ESC calibration, AutoTune, SiK radio setup, RTK setup from the GUI, live video, and joysticks. Treat these with extra care and please report what you find.
+Real aircraft, changing settings on real hardware, complete accelerometer, radio and ESC calibration, AutoTune, live video, and joysticks. SiK radios, DroneCAN devices and the u-blox RTK base have only been tested against simulated hardware; follow-me only on a simulated copter. RFD900x radios cannot be updated with Typhon. Treat these with extra care and please report what you find.
 
 ## Install
 
@@ -77,6 +77,10 @@ typhon-gui -c udp:14550
 typhon -c /dev/ttyACM0:115200 status
 typhon -c tcp:127.0.0.1:5760 takeoff 20 --arm
 typhon param search compass
+typhon sim start copter            # a simulated vehicle on this computer
+typhon radio info                  # SiK radio on USB
+typhon can list                    # DroneCAN devices
+typhon log magfit flight.bin       # compass calibration from a log
 typhon log --help
 ```
 

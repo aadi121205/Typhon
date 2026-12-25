@@ -1,4 +1,5 @@
 //! Decides what deserves the pilot's attention. Plain logic; `messages.rs` shows it and `speech.rs` says it.
+use crate::rules::{Condition, Rule};
 use std::collections::HashMap;
 use typhon_core::{VehicleId, VehicleState};
 use typhon_widgets::Level;
@@ -24,8 +25,11 @@ const EKF_SECONDS: f64 = 1.5;
 
 struct Seen { mode: String, armed: bool, lost: bool, battery: u8, ekf_since: Option<f64>, ekf: bool, failsafe: bool, fence: bool }
 #[derive(Default)]
-pub struct Monitor { seen: HashMap<VehicleId, Seen> }
+struct Watched { since: Option<f64>, raised: Option<f64> }
+#[derive(Default)]
+pub struct Monitor { seen: HashMap<VehicleId, Seen>, rules: Vec<(Rule, Condition)>, watched: HashMap<(VehicleId, usize), Watched> }
 
+fn rule_key(id: VehicleId, i: usize) -> String { format!("{}/{}/rule{i}", id.sys, id.comp) }
 fn spoken(mode: &str) -> String { match mode { "RTL" => "return to launch".into(), "SMART_RTL" => "smart return to launch".into(), "FBWA" => "fly by wire A".into(), "FBWB" => "fly by wire B".into(), m => m.replace('_', " ").to_lowercase() } }
 
 /// Pre-arm complaints repeat every 30 s on the ground. They belong in the list and the top bar, not in the pilot's face.
@@ -34,6 +38,29 @@ pub fn is_prearm(text: &str) -> bool { text.starts_with("PreArm:") || text.start
 pub fn is_critical(severity: u8, text: &str) -> bool { !is_prearm(text) && (severity <= 3 || text.to_lowercase().contains("failsafe")) }
 
 impl Monitor {
+    /// Takes the user's warnings, leaving out any that cannot be read. Returns the alerts of the old ones to clear.
+    pub fn set_rules(&mut self, rules: Vec<Rule>) -> Vec<Change> {
+        let over = self.watched.iter().filter(|(_, w)| w.raised.is_some()).map(|((id, i), _)| Change::Over(rule_key(*id, *i))).collect();
+        self.watched.clear();
+        self.rules = rules.into_iter().filter_map(|r| crate::rules::parse(&r.when).ok().map(|c| (r, c))).collect();
+        over
+    }
+    fn judge(&mut self, s: &VehicleState, name: &str, now: f64, out: &mut Vec<Change>) {
+        for (i, (r, c)) in self.rules.iter().enumerate() {
+            let w = self.watched.entry((s.id, i)).or_default();
+            if !c.holds(s) {
+                w.since = None;
+                if w.raised.take().is_some() { out.push(Change::Over(rule_key(s.id, i))); }
+                continue;
+            }
+            let since = *w.since.get_or_insert(now);
+            if now - since < r.hold_s || w.raised.is_some_and(|t| r.repeat_s <= 0.0 || now - t < r.repeat_s) { continue; }
+            w.raised = Some(now);
+            let text = if r.text.is_empty() { r.when.clone() } else { r.text.clone() };
+            let speak = if r.speak { format!("{name}{text}") } else { String::new() };
+            out.push(Change::Raise(Alert { key: rule_key(s.id, i), level: r.severity(), text: format!("{name}{text}"), speak, sticky: r.severity() >= Level::Warn }));
+        }
+    }
     /// `now` in seconds from any origin. `name` is empty with one vehicle, otherwise like "Vehicle 2: ".
     pub fn update(&mut self, s: &VehicleState, name: &str, now: f64) -> Vec<Change> {
         let id = s.id; let mut out = vec![];
@@ -71,12 +98,15 @@ impl Monitor {
             else if now - *p.ekf_since.get_or_insert(now) >= EKF_SECONDS && !p.ekf { p.ekf = true; raise("ekf", Level::Danger, "EKF trouble: the position estimate is unreliable".into(), "E K F trouble".into(), true); }
         }
         out.extend(over.into_iter().map(|k| Change::Over(key(k))));
+        if !lost { self.judge(s, name, now, &mut out); }
         out
     }
     /// Forgets vehicles that are gone and returns the keys their alerts may have.
     pub fn keep(&mut self, ids: &[VehicleId]) -> Vec<Change> {
         let gone: Vec<_> = self.seen.keys().filter(|k| !ids.contains(k)).copied().collect();
-        gone.into_iter().flat_map(|id| { self.seen.remove(&id); ["link", "failsafe", "fence", "battery", "ekf"].map(|k| Change::Over(format!("{}/{}/{k}", id.sys, id.comp))) }).collect()
+        let mut out: Vec<Change> = gone.iter().flat_map(|id| { self.seen.remove(id); ["link", "failsafe", "fence", "battery", "ekf"].map(|k| Change::Over(format!("{}/{}/{k}", id.sys, id.comp))) }).collect();
+        self.watched.retain(|(id, i), w| { let go = gone.contains(id); if go && w.raised.is_some() { out.push(Change::Over(rule_key(*id, *i))); } !go });
+        out
     }
 }
 pub fn waypoint(id: VehicleId, name: &str, seq: u16) -> Alert { Alert { key: format!("{}/{}/wp", id.sys, id.comp), level: Level::Ok, text: format!("{name}Waypoint {seq} reached"), speak: format!("{name}waypoint {seq}"), sticky: false } }
@@ -136,6 +166,23 @@ mod tests {
         s.system_status = 5;
         assert_eq!(texts(&m.update(&s, "", 1.0)), ["Failsafe, mode LOITER"]);
         assert_eq!(m.keep(&[]).len(), 5);
+    }
+    #[test]
+    fn own_rules_wait_repeat_and_end() {
+        let mut m = Monitor::default(); let mut s = st(); s.alt_rel = Some(10.0);
+        m.set_rules(vec![Rule { when: "alt_rel > 120".into(), text: "Too high".into(), hold_s: 2.0, repeat_s: 10.0, ..Default::default() }, Rule { when: "nonsense".into(), ..Default::default() }, Rule { when: "alt_rel > 120".into(), speak: false, hold_s: 0.0, repeat_s: 0.0, level: "info".into(), ..Default::default() }]);
+        m.update(&s, "", 0.0);
+        s.alt_rel = Some(130.0);
+        assert_eq!(texts(&m.update(&s, "", 1.0)), ["alt_rel > 120"]);
+        assert!(m.update(&s, "", 2.5).is_empty());
+        let c = m.update(&s, "", 3.0);
+        assert!(matches!(&c[..], [Change::Raise(a)] if a.text == "Too high" && a.speak == "Too high" && a.level == Level::Warn && a.sticky));
+        assert!(m.update(&s, "", 12.0).is_empty());
+        assert_eq!(texts(&m.update(&s, "", 13.0)), ["Too high"]);
+        s.alt_rel = Some(100.0);
+        assert_eq!(texts(&m.update(&s, "", 14.0)), ["over 1/1/rule0", "over 1/1/rule1"]);
+        s.alt_rel = Some(130.0); m.update(&s, "", 15.0);
+        assert_eq!(m.keep(&[]).len(), 5 + 1);
     }
     #[test]
     fn prearm_is_not_critical() {

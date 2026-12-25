@@ -67,6 +67,21 @@ pub struct RadioLink { pub rssi: u8, pub remote_rssi: u8, pub noise: u8, pub rem
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Pid { pub axis: u8, pub desired: f32, pub achieved: f32, pub ff: f32, pub p: f32, pub i: f32, pub d: f32 }
 
+/// One DISTANCE_SENSOR: a rangefinder or one direction of a proximity sensor.
+#[derive(Debug, Clone, Serialize)]
+pub struct DistanceSensor { pub id: u8, /// MAV_SENSOR_ORIENTATION: 0-7 are yaw in 45 degree steps from the nose, 24 up, 25 down.
+    pub orientation: u8, pub distance_m: f32, pub min_m: f32, pub max_m: f32, #[serde(skip)] pub seen: Instant }
+/// OBSTACLE_DISTANCE: distances around the vehicle.
+#[derive(Debug, Clone, Serialize)]
+pub struct Obstacles { /// (degrees clockwise, metres); only directions with something in range.
+    pub points: Vec<(f32, f32)>, pub step_deg: f32, pub max_m: f32, /// Angles are from north rather than from the nose.
+    pub north_frame: bool, #[serde(skip)] pub seen: Instant }
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Proximity { pub sensors: Vec<DistanceSensor>, pub obstacles: Option<Obstacles> }
+/// Telemetry of one speed controller, numbered from 0.
+#[derive(Debug, Clone, Serialize)]
+pub struct Esc { pub index: u8, pub rpm: Option<f32>, pub voltage: Option<f32>, pub current: Option<f32>, pub temperature_c: Option<f32>, #[serde(skip)] pub seen: Instant }
+
 #[derive(Debug, Clone, Serialize)]
 pub struct VehicleState {
     pub id: VehicleId,
@@ -97,6 +112,8 @@ pub struct VehicleState {
     pub landed: Option<u8>,
     pub fence_breached: Option<bool>,
     pub rangefinder: Option<f32>, pub terrain_alt: Option<f32>,
+    pub proximity: Proximity,
+    pub escs: Vec<Esc>,
     pub radio: Option<RadioLink>,
     pub version: Option<Version>,
     pub mag_cal: Vec<MagCal>,
@@ -118,7 +135,7 @@ fn dash<T: PartialEq, U>(v: T, unknown: T, f: impl Fn(T) -> U) -> Option<U> { if
 
 impl VehicleState {
     pub fn new(id: VehicleId) -> Self {
-        Self { id, class: VehicleClass::Unknown, mav_type: 0, armed: false, custom_mode: u32::MAX, mode: String::new(), system_status: 0, roll: None, pitch: None, yaw: None, lat: None, lon: None, alt_msl: None, alt_rel: None, velocity: None, heading: None, airspeed: None, groundspeed: None, climb: None, throttle: None, batteries: vec![], gps: None, gps2: None, ekf: None, vibration: None, home: None, wind: None, wp_current: None, wp_total: None, wp_dist: None, target_bearing: None, alt_error: None, xtrack: None, nav_target: None, rc: vec![], rc_rssi: None, servos: vec![], load_pct: None, prearm_ok: None, sensors_present: 0, sensors_enabled: 0, sensors_health: 0, landed: None, fence_breached: None, rangefinder: None, terrain_alt: None, radio: None, version: None, mag_cal: vec![], pids: vec![], traffic: vec![], messages: VecDeque::new(), message_serial: 0, armed_seconds: 0.0, rx_frames: 0, lost_frames: 0, link_quality: None, heartbeat_age: 0.0, last_heartbeat: Instant::now(), armed_since: None }
+        Self { id, class: VehicleClass::Unknown, mav_type: 0, armed: false, custom_mode: u32::MAX, mode: String::new(), system_status: 0, roll: None, pitch: None, yaw: None, lat: None, lon: None, alt_msl: None, alt_rel: None, velocity: None, heading: None, airspeed: None, groundspeed: None, climb: None, throttle: None, batteries: vec![], gps: None, gps2: None, ekf: None, vibration: None, home: None, wind: None, wp_current: None, wp_total: None, wp_dist: None, target_bearing: None, alt_error: None, xtrack: None, nav_target: None, rc: vec![], rc_rssi: None, servos: vec![], load_pct: None, prearm_ok: None, sensors_present: 0, sensors_enabled: 0, sensors_health: 0, landed: None, fence_breached: None, rangefinder: None, terrain_alt: None, proximity: Default::default(), escs: vec![], radio: None, version: None, mag_cal: vec![], pids: vec![], traffic: vec![], messages: VecDeque::new(), message_serial: 0, armed_seconds: 0.0, rx_frames: 0, lost_frames: 0, link_quality: None, heartbeat_age: 0.0, last_heartbeat: Instant::now(), armed_since: None }
     }
     pub fn link_lost(&self) -> bool { self.heartbeat_age > 3.0 }
     pub fn battery(&self) -> Option<&Battery> { self.batteries.first() }
@@ -202,6 +219,29 @@ impl VehicleState {
             M::EXTENDED_SYS_STATE(e) => self.landed = match e.landed_state as u8 { 0 => None, v => Some(v) },
             M::FENCE_STATUS(s) => self.fence_breached = Some(s.breach_status != 0),
             M::RANGEFINDER(r) => self.rangefinder = fin(r.distance),
+            M::DISTANCE_SENSOR(d) => {
+                let s = DistanceSensor { id: d.id, orientation: d.orientation as u8, distance_m: d.current_distance as f32 / 100.0, min_m: d.min_distance as f32 / 100.0, max_m: d.max_distance as f32 / 100.0, seen: Instant::now() };
+                let v = &mut self.proximity.sensors;
+                match v.iter().position(|x| x.id == s.id && x.orientation == s.orientation) { Some(i) => v[i] = s, None if v.len() < 32 => v.push(s), None => {} }
+            }
+            M::OBSTACLE_DISTANCE(o) => {
+                let step = if o.increment_f > 0.0 && o.increment_f.is_finite() { o.increment_f } else { o.increment as f32 };
+                let off = if o.angle_offset.is_finite() { o.angle_offset } else { 0.0 };
+                // Above max_distance means nothing there, 65535 means unknown.
+                let points = o.distances.iter().enumerate().take(if step.abs() > 0.0 { (360.0 / step.abs()).ceil() as usize } else { 0 }).filter(|(_, d)| **d != u16::MAX && **d <= o.max_distance && **d >= o.min_distance).map(|(i, d)| ((off + i as f32 * step).rem_euclid(360.0), *d as f32 / 100.0)).collect();
+                // MAV_FRAME_BODY_FRD is 12; MAV_FRAME_GLOBAL (0) means from north.
+                self.proximity.obstacles = Some(Obstacles { points, step_deg: step.abs(), max_m: o.max_distance as f32 / 100.0, north_frame: o.frame as u8 == 0, seen: Instant::now() });
+            }
+            M::ESC_TELEMETRY_1_TO_4(e) => self.esc_group(0, &e.temperature, &e.voltage, &e.current, &e.rpm, &e.count),
+            M::ESC_TELEMETRY_5_TO_8(e) => self.esc_group(4, &e.temperature, &e.voltage, &e.current, &e.rpm, &e.count),
+            M::ESC_TELEMETRY_9_TO_12(e) => self.esc_group(8, &e.temperature, &e.voltage, &e.current, &e.rpm, &e.count),
+            M::ESC_TELEMETRY_13_TO_16(e) => self.esc_group(12, &e.temperature, &e.voltage, &e.current, &e.rpm, &e.count),
+            M::ESC_STATUS(e) => for i in 0..4u8 {
+                let k = i as usize;
+                if e.rpm[k] == 0 && e.voltage[k] == 0.0 && e.current[k] == 0.0 { continue; }
+                let t = self.escs.iter().find(|x| x.index == e.index.saturating_add(i)).and_then(|x| x.temperature_c);
+                self.esc(Esc { index: e.index.saturating_add(i), rpm: Some(e.rpm[k] as f32), voltage: fin(e.voltage[k]), current: fin(e.current[k]), temperature_c: t, seen: Instant::now() });
+            },
             M::TERRAIN_REPORT(t) => self.terrain_alt = fin(t.current_height),
             M::RADIO_STATUS(r) => self.radio = Some(RadioLink { rssi: r.rssi, remote_rssi: r.remrssi, noise: r.noise, remote_noise: r.remnoise, rx_errors: r.rxerrors, fixed: r.fixed }),
             M::AUTOPILOT_VERSION(v) => {
@@ -220,6 +260,16 @@ impl VehicleState {
             _ => {}
         }
     }
+    fn esc_group(&mut self, first: u8, temperature: &[u8; 4], voltage: &[u16; 4], current: &[u16; 4], rpm: &[u16; 4], count: &[u16; 4]) {
+        for i in 0..4 {
+            // A place without an ESC is all zeros.
+            if count[i] == 0 && rpm[i] == 0 && voltage[i] == 0 && temperature[i] == 0 { continue; }
+            self.esc(Esc { index: first + i as u8, rpm: Some(rpm[i] as f32), voltage: (voltage[i] > 0).then(|| voltage[i] as f32 / 100.0), current: Some(current[i] as f32 / 100.0), temperature_c: (temperature[i] > 0).then_some(temperature[i] as f32), seen: Instant::now() });
+        }
+    }
+    fn esc(&mut self, e: Esc) {
+        match self.escs.binary_search_by_key(&e.index, |x| x.index) { Ok(i) => self.escs[i] = e, Err(i) => if self.escs.len() < 32 { self.escs.insert(i, e) } }
+    }
     fn mag(&mut self, c: MagCal) { match self.mag_cal.iter_mut().find(|m| m.compass == c.compass) { Some(m) => *m = c, None => { self.mag_cal.push(c); self.mag_cal.sort_by_key(|m| m.compass); } } }
 }
 #[cfg(test)]
@@ -229,5 +279,23 @@ mod battery_tests {
         use mavlink::dialects::ardupilotmega::SYS_STATUS_DATA; let mut s = VehicleState::new(VehicleId { sys: 1, comp: 1 });
         let mut at = |mv: u16| { let m = MavMessage::SYS_STATUS(SYS_STATUS_DATA { voltage_battery: mv, battery_remaining: 59, ..Default::default() }); let mut d = crate::frame::Decoder::default(); d.push(&crate::frame::encode_message(0, 1, 1, &m, None)); s.apply(&d.next(0, 0).unwrap(), &m); let b = s.battery().unwrap(); (b.no_pack(), b.remaining_pct) };
         assert_eq!((at(8), at(11_100)), ((true, None), (false, Some(59))));
+    }
+}
+#[cfg(test)]
+mod sensor_tests {
+    use super::*;
+    fn apply(s: &mut VehicleState, m: MavMessage) { let mut d = crate::frame::Decoder::default(); d.push(&crate::frame::encode_message(0, 1, 1, &m, None)); let f = d.next(0, 0).unwrap(); s.apply(&f, &f.decode().unwrap()); }
+    #[test]
+    fn obstacles_and_escs() {
+        use mavlink::dialects::ardupilotmega::{ESC_TELEMETRY_5_TO_8_DATA, MavFrame, OBSTACLE_DISTANCE_DATA};
+        let mut s = VehicleState::new(VehicleId { sys: 1, comp: 1 });
+        let mut d = [u16::MAX; 72]; d[0] = 250; d[1] = 1001; d[18] = 400;
+        apply(&mut s, MavMessage::OBSTACLE_DISTANCE(OBSTACLE_DISTANCE_DATA { distances: d, increment: 5, min_distance: 20, max_distance: 1000, frame: MavFrame::MAV_FRAME_BODY_FRD, ..Default::default() }));
+        let o = s.proximity.obstacles.clone().unwrap();
+        assert_eq!((o.points, o.north_frame, o.max_m), (vec![(0.0, 2.5), (90.0, 4.0)], false, 10.0));
+        apply(&mut s, MavMessage::ESC_TELEMETRY_5_TO_8(ESC_TELEMETRY_5_TO_8_DATA { rpm: [3000, 0, 0, 0], voltage: [1260, 0, 0, 0], current: [520, 0, 0, 0], temperature: [41, 0, 0, 0], count: [9, 0, 0, 0], ..Default::default() }));
+        assert_eq!(s.escs.len(), 1);
+        let e = &s.escs[0];
+        assert_eq!((e.index, e.rpm, e.voltage, e.current, e.temperature_c), (4, Some(3000.0), Some(12.6), Some(5.2), Some(41.0)));
     }
 }

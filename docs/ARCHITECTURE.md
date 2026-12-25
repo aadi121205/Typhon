@@ -6,9 +6,10 @@ Linux-native ArduPilot ground station. Rust workspace, GTK4 + libadwaita GUI, fu
 | Crate | Owns | Depends on |
 |---|---|---|
 | typhon-plan | `MissionItem`, geodesy, survey grids, plan file formats, statistics, terrain | - |
-| typhon-core | links, multi-vehicle state, commands, params, mission transfer, log download, calibration | plan |
+| typhon-core | links, multi-vehicle state, commands, params, mission transfer, log download, calibration, CAN tunnel, scripts, terrain server, follow-me, RTK base, simulator processes | plan, dronecan |
 | typhon-logs | dataflash `.bin`/`.log` and `.tlog` parsing, series extraction, automatic analysis | - |
-| typhon-firmware | firmware manifest, `.apj`, bootloader upload, parameter metadata | - |
+| typhon-dronecan | DroneCAN frames, transfers and messages; no I/O | - |
+| typhon-firmware | firmware manifest, `.apj`, bootloader upload, parameter metadata, SiK radios | - |
 | typhon-map | GTK4 slippy map widget, tile sources and cache, overlays | - |
 | typhon-widgets | HUD, live plot, hold-to-confirm button, status chips, stylesheet | - |
 | typhon-cli | `typhon` binary | all but GUI crates |

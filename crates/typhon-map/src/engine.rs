@@ -688,8 +688,10 @@ mod tests {
         let f = fixture("refused", 1);
         let e = Engine::new(f.dir.clone(), "", || ());
         let s = e.set_source(f.source.clone(), false);
-        e.request(vec![Want { priority: -1.0, ..want(s, 403) }, want(s, 1), want(s, 2)]);
+        // Alone first: disk lookups run in parallel, so three at once may reach the network in any order.
+        e.request(vec![want(s, 403)]);
         wait(&e, |_, st| st.error.is_some());
+        e.request(vec![want(s, 403), want(s, 1), want(s, 2)]);
         std::thread::sleep(Duration::from_millis(100));
         assert_eq!(f.server.hits.load(Ordering::SeqCst), 1);
         assert!(!e.status().error.unwrap().contains("hunter2"));

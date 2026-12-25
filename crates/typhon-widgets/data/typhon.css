@@ -1012,3 +1012,11 @@ holdbutton.hold-button:focus-visible {
   outline: 2px solid @accent;
   outline-offset: -2px;
 }
+
+/* Text views follow the page in both themes. */
+textview, textview > text { background-color: @bg; color: @text; }
+
+.sim-badge { padding: 2px 8px; border-radius: 6px; font-weight: 700; color: #14171a; background-color: @guided; }
+
+/* Lists take the colour of the card or page they are in. */
+listview, columnview, columnview > listview { background-color: transparent; }

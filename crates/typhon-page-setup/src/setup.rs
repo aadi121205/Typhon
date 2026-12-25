@@ -39,11 +39,15 @@ pub const SECTIONS: &[Section] = &[
     sec("rangefinder", "Rangefinder", OPT, "Distance sensors that measure the height above ground or obstacles.", |f| f.has("RNGFND1_TYPE"), |f| logic::st_device(f, &["RNGFND1_TYPE", "RNGFND2_TYPE", "RNGFND3_TYPE"]), s::groups::rangefinder),
     sec("flow", "Optical flow", OPT, "A camera that looks down and measures movement where there is no GPS.", |f| f.has("FLOW_TYPE"), |f| logic::st_device(f, &["FLOW_TYPE"]), s::groups::flow),
     sec("osd", "On-screen display", OPT, "Telemetry drawn over the pilot's video.", |f| f.has("OSD_TYPE"), |f| logic::st_device(f, &["OSD_TYPE"]), s::groups::osd),
+    sec("osdlayout", "OSD layout", OPT, "Drag the parts of the on-screen display to where the pilot wants them.", |f| f.has("OSD_TYPE"), |_| info("Optional"), s::osdlayout::build),
     sec("adsb", "ADS-B", OPT, "Receive the positions of manned aircraft, and optionally avoid them.", |f| f.has("ADSB_TYPE"), |f| logic::st_device(f, &["ADSB_TYPE"]), s::groups::adsb),
+    sec("can", "DroneCAN devices", OPT, "Find, set up and update the devices on the CAN bus: GPS, compass, ESCs, power modules.", |f| f.has("CAN_P1_DRIVER"), |_| info("Not checked"), s::can::build),
     sec("mount", "Gimbal and gripper", OPT, "Camera mount, camera trigger and cargo gripper.", |f| f.has("MNT1_TYPE") || f.has("GRIP_ENABLE"), |f| logic::st_device(f, &["MNT1_TYPE", "MNT2_TYPE", "GRIP_ENABLE"]), s::groups::mount),
     sec("arming", "Arming checks", OPT, "Checks that must pass before the motors may start. Leave them all on unless you know why one is wrong.", |f| f.has("ARMING_CHECK") || f.has("ARMING_SKIPCHK"), logic::st_arming, s::groups::arming),
-    Section { offline: true, ..sec("sik", "Telemetry radio", TOOLS, "Read and change the settings of a SiK radio pair (3DR, RFD900, Holybro) plugged in by USB.", any, |_| info("Not checked"), s::sik::build) },
-    Section { offline: true, ..sec("rtk", "RTK corrections", TOOLS, "Receive corrections from an NTRIP caster over the internet and send them to the GPS for centimetre accuracy.", any, s::rtk::status, s::rtk::build) },
+    Section { offline: true, ..sec("sik", "Telemetry radio", TOOLS, "Settings, signal test, pairing, backup and firmware of a SiK radio pair (3DR, RFD900, Holybro) plugged in by USB.", any, |_| info("Not checked"), s::sik::build) },
+    Section { offline: true, ..sec("rtk", "RTK corrections", TOOLS, "Send corrections to the GPS for centimetre accuracy, from an NTRIP caster on the internet or from your own u-blox base station.", any, s::rtk::status, s::rtk::build) },
+    sec("scripts", "Lua scripts", TOOLS, "Put small programs on the autopilot, and switch them on.", |f| f.has("SCR_ENABLE"), |_| info("Optional"), s::scripts::build),
+    Section { offline: true, ..sec("sim", "Simulator", TOOLS, "Fly a simulated vehicle on this computer, to practise or to try settings.", any, |_| info("Optional"), s::sim::build) },
     Section { offline: true, ..sec("advanced", "Advanced", TOOLS, "Link signing, forwarding, restart and factory reset.", any, |_| info("Nothing to do here in normal use"), s::advanced::build) },
 ];
 

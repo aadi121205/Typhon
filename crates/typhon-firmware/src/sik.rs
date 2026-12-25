@@ -1,7 +1,10 @@
 //! Settings of SiK telemetry radios (3DR, Holybro, RFD900) through their AT commands.
 //!
-//! While the radio is in command mode it does not carry telemetry. Always leave it with [`Session::exit`] or
-//! [`Session::reboot_local`]; dropping the session leaves the radio in command mode.
+//! While the radio is in command mode it does not carry telemetry. Leave it with [`Session::exit`] or
+//! [`Session::reboot_local`]; a dropped session (an error, a panic, an early return) sends `ATO` by itself.
+//!
+//! Link reports, backups, presets, checks and encryption keys are in [`crate::sik_tools`], firmware updates
+//! in [`crate::sik_boot`].
 
 use crate::transport::Transport;
 use std::fmt;
@@ -43,6 +46,8 @@ pub enum SikError {
     OnlyRemoteChanged { cause: Box<SikError> },
     #[error("setting {0} does not exist on this radio or cannot be changed")]
     NoSuchSetting(String),
+    #[error("this radio's firmware does not offer encryption")]
+    NoEncryption,
     #[error("{0}")]
     Port(#[from] io::Error),
 }
@@ -228,6 +233,54 @@ pub const SETTINGS: &[SettingInfo] = &[
         &[33, 131],
         true,
     ),
+    setting(
+        "ENCRYPTION_LEVEL",
+        "AES encryption: 0 off, higher uses a longer key; needs the same key on both",
+        &[],
+        true,
+    ),
+    setting(
+        "NODEID",
+        "This radio's number (multipoint firmware); every radio needs its own",
+        &[],
+        false,
+    ),
+    setting(
+        "NODEDESTINATION",
+        "Which node to send to (multipoint firmware); 65535 means all",
+        &[],
+        false,
+    ),
+    setting(
+        "NODECOUNT",
+        "How many radios are in the network (multipoint firmware)",
+        &[],
+        true,
+    ),
+    setting(
+        "SYNCANY",
+        "Synchronise with any node, not only node 0 (multipoint firmware)",
+        &[0, 1],
+        false,
+    ),
+    setting(
+        "ANT_MODE",
+        "How the two antenna sockets are used (RFD900x); see the maker's manual",
+        &[],
+        false,
+    ),
+    setting(
+        "GPI1_1R/CIN",
+        "Pin 1.1 as input, mirrored to the other radio (RFD900x)",
+        &[0, 1],
+        false,
+    ),
+    setting(
+        "GPO1_1R/COUT",
+        "Pin 1.1 as output of the other radio's input (RFD900x)",
+        &[0, 1],
+        false,
+    ),
 ];
 
 pub fn setting_info(name: &str) -> Option<&'static SettingInfo> {
@@ -253,13 +306,35 @@ pub struct RadioInfo {
     pub board: Option<String>,
     /// Answer to `ATI3`, the frequency code.
     pub frequency: Option<String>,
+    /// Answer to `ATI4`, the bootloader version.
+    pub bootloader: Option<String>,
 }
 
 /// A radio in command mode.
 pub struct Session<T: Transport> {
-    port: T,
+    /// `None` once the port has been given back.
+    port: Option<T>,
     /// Speed at which the radio answered.
     baud: Option<u32>,
+    /// Send `ATO` when dropped.
+    leave: bool,
+    /// The `AT&T=RSSI` report stream may be on.
+    pub(crate) streaming: bool,
+}
+
+impl<T: Transport> Drop for Session<T> {
+    fn drop(&mut self) {
+        let Some(port) = self.port.as_mut().filter(|_| self.leave) else {
+            return;
+        };
+        // Nothing useful can be done about errors here; the device is usually gone then.
+        if self.streaming {
+            let _ = port.write_all(b"\r\nAT&T\r\n");
+            port.sleep(Duration::from_millis(100));
+        }
+        let _ = port.write_all(b"\r\nATO\r\n");
+        port.sleep(Duration::from_millis(100));
+    }
 }
 
 impl<T: Transport> fmt::Debug for Session<T> {
@@ -280,10 +355,7 @@ pub fn connect<T: Transport>(mut port: T, bauds: &[u32]) -> Result<Session<T>, (
             .and_then(|()| enter(&mut port))
         {
             Ok(()) => {
-                return Ok(Session {
-                    port,
-                    baud: Some(baud),
-                })
+                return Ok(Session::new(port, Some(baud)))
             }
             Err(SikError::NoRadio) => {}
             Err(e) => return Err((e, port)),
@@ -313,9 +385,10 @@ fn enter<T: Transport>(port: &mut T) -> Result<()> {
         seen.drain(..excess);
     }
     // A radio left in command mode earlier does not react to +++, but answers this.
-    let mut session = Session { port, baud: None };
-    session.port.write_all(b"\r\n")?;
-    session.port.sleep(Duration::from_millis(50));
+    let mut session = Session::new(port, None);
+    session.leave = false;
+    session.port().write_all(b"\r\n")?;
+    session.port().sleep(Duration::from_millis(50));
     match session.command("AT", Side::Local, true) {
         Ok(_) => Ok(()),
         Err(e @ SikError::Port(_)) => Err(e),
@@ -349,9 +422,29 @@ impl<T: Transport> Session<T> {
     /// Put the radio in command mode without changing the port speed.
     pub fn enter(mut port: T) -> Result<Self, (SikError, T)> {
         match enter(&mut port) {
-            Ok(()) => Ok(Self { port, baud: None }),
+            Ok(()) => Ok(Self::new(port, None)),
             Err(e) => Err((e, port)),
         }
+    }
+
+    fn new(port: T, baud: Option<u32>) -> Self {
+        Self {
+            port: Some(port),
+            baud,
+            leave: true,
+            streaming: false,
+        }
+    }
+
+    pub(crate) fn port(&mut self) -> &mut T {
+        // Only `release` empties it, and that consumes the session.
+        self.port.as_mut().expect("port of a live session")
+    }
+
+    /// Give the port back without sending anything more.
+    pub(crate) fn release(mut self) -> T {
+        self.leave = false;
+        self.port.take().expect("port of a live session")
     }
 
     /// Speed found by [`connect`].
@@ -361,30 +454,40 @@ impl<T: Transport> Session<T> {
 
     /// Send a command and collect its answer without the echo. With `acknowledged` the answer must end in
     /// `OK`; otherwise it ends when the radio falls silent.
-    fn command(&mut self, command: &str, side: Side, acknowledged: bool) -> Result<Vec<String>> {
+    pub(crate) fn command(
+        &mut self,
+        command: &str,
+        side: Side,
+        acknowledged: bool,
+    ) -> Result<Vec<String>> {
+        // Never let an encryption key reach an error message.
+        let shown = match command.split_once("&E=") {
+            Some((head, _)) => format!("{head}&E=<key>"),
+            None => command.to_string(),
+        };
         // Answers from the far end come over the air, in pieces.
         let (total, idle) = match side {
             Side::Local => (Duration::from_millis(1000), Duration::from_millis(200)),
             Side::Remote => (Duration::from_millis(3000), Duration::from_millis(800)),
         };
-        self.port.clear_input()?;
-        self.port.write_all(format!("{command}\r\n").as_bytes())?;
-        let mut deadline = self.port.now() + total;
+        self.port().clear_input()?;
+        self.port().write_all(format!("{command}\r\n").as_bytes())?;
+        let mut deadline = self.port().now() + total;
         let mut raw = Vec::new();
         let mut buf = [0; 512];
         let mut lines = Vec::new();
         loop {
-            let left = deadline.saturating_sub(self.port.now());
+            let left = deadline.saturating_sub(self.port().now());
             if left.is_zero() {
                 break;
             }
-            let n = self.port.read(&mut buf, left)?;
+            let n = self.port().read(&mut buf, left)?;
             if n == 0 {
                 continue;
             }
             raw.extend_from_slice(&buf[..n]);
             if raw.len() > MAX_ANSWER {
-                return Err(SikError::BadAnswer(command.into()));
+                return Err(SikError::BadAnswer(shown));
             }
             let complete = raw.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
             let text = String::from_utf8_lossy(&raw[..complete]);
@@ -394,22 +497,22 @@ impl<T: Transport> Session<T> {
                 .filter(|l| !l.is_empty() && !l.eq_ignore_ascii_case(command))
                 .collect();
             match lines.last().map(String::as_str) {
-                Some("ERROR") => return Err(SikError::Rejected(command.into())),
+                Some("ERROR") => return Err(SikError::Rejected(shown)),
                 Some("OK") if acknowledged => return Ok(lines),
-                Some(_) => deadline = self.port.now() + idle,
+                Some(_) => deadline = self.port().now() + idle,
                 None => {}
             }
         }
         if lines.is_empty() || acknowledged {
             return Err(match side {
                 Side::Remote if lines.is_empty() => SikError::NoRemote,
-                _ => SikError::Timeout(command.into()),
+                _ => SikError::Timeout(shown),
             });
         }
         Ok(lines)
     }
 
-    fn query(&mut self, side: Side, what: &str) -> Result<Vec<String>> {
+    pub(crate) fn query(&mut self, side: Side, what: &str) -> Result<Vec<String>> {
         self.command(&format!("{}{what}", side.prefix()), side, false)
     }
 
@@ -424,6 +527,7 @@ impl<T: Transport> Session<T> {
             version,
             board: optional("I2")?,
             frequency: optional("I3")?,
+            bootloader: optional("I4")?,
         })
     }
 
@@ -495,26 +599,26 @@ impl<T: Transport> Session<T> {
     /// the link is gone until the local one is changed too.
     pub fn reboot_remote(&mut self) -> Result<()> {
         // There is no answer, only silence.
-        self.port.write_all(b"RTZ\r\n")?;
-        self.port.sleep(Duration::from_millis(1000));
-        self.port.clear_input()?;
+        self.port().write_all(b"RTZ\r\n")?;
+        self.port().sleep(Duration::from_millis(1000));
+        self.port().clear_input()?;
         Ok(())
     }
 
     /// Restart the local radio, which leaves command mode, and give the port back.
     pub fn reboot_local(mut self) -> Result<T> {
-        self.port.write_all(b"ATZ\r\n")?;
-        self.port.sleep(Duration::from_millis(1000));
-        self.port.clear_input()?;
-        Ok(self.port)
+        self.port().write_all(b"ATZ\r\n")?;
+        self.port().sleep(Duration::from_millis(1000));
+        self.port().clear_input()?;
+        Ok(self.release())
     }
 
     /// Leave command mode without restarting, and give the port back.
     pub fn exit(mut self) -> Result<T> {
-        self.port.write_all(b"ATO\r\n")?;
-        self.port.sleep(Duration::from_millis(100));
-        self.port.clear_input()?;
-        Ok(self.port)
+        self.port().write_all(b"ATO\r\n")?;
+        self.port().sleep(Duration::from_millis(100));
+        self.port().clear_input()?;
+        Ok(self.release())
     }
 
     /// Change the same settings on both radios and restart them, the remote one first.
@@ -523,34 +627,59 @@ impl<T: Transport> Session<T> {
     /// local radio fails, the remote one is set back.
     pub fn apply_to_both(mut self, changes: &[(&str, u32)]) -> Result<T, (SikError, Self)> {
         match self
-            .store_on_both(changes)
+            .store_on_both(changes, changes)
             .and_then(|()| self.reboot_remote())
         {
             Ok(()) => {}
             Err(e) => return Err((e, self)),
         }
-        match self.port.write_all(b"ATZ\r\n") {
+        match self.port().write_all(b"ATZ\r\n") {
             Ok(()) => {
-                self.port.sleep(Duration::from_millis(1000));
-                Ok(self.port)
+                self.port().sleep(Duration::from_millis(1000));
+                Ok(self.release())
             }
             Err(e) => Err((e.into(), self)),
         }
     }
 
-    fn store_on_both(&mut self, changes: &[(&str, u32)]) -> Result<()> {
-        // Notice unusable names before anything has been changed.
-        let local = self.settings(Side::Local)?;
-        let remote = self.settings(Side::Remote)?;
-        let mut old = Vec::new();
-        for &(name, _) in changes {
-            match (local.get(name), remote.get(name)) {
-                (Some(_), Some(value)) => old.push((name, value)),
-                _ => return Err(SikError::NoSuchSetting(name.to_string())),
+    /// Change the settings of either or both radios, save, and restart the ones that changed. The radio on the
+    /// vehicle is changed first. Command mode is left in every case.
+    pub fn commit(mut self, local: &[(&str, u32)], remote: &[(&str, u32)]) -> Result<T> {
+        match (local.is_empty(), remote.is_empty()) {
+            (true, true) => self.exit(),
+            (false, true) => {
+                self.apply(Side::Local, local)?;
+                self.reboot_local()
+            }
+            (true, false) => {
+                self.apply(Side::Remote, remote)?;
+                self.reboot_remote()?;
+                self.exit()
+            }
+            (false, false) => {
+                self.store_on_both(local, remote)?;
+                self.reboot_remote()?;
+                self.reboot_local()
             }
         }
-        self.apply(Side::Remote, changes)?;
-        let Err(cause) = self.apply(Side::Local, changes) else {
+    }
+
+    fn store_on_both(&mut self, local: &[(&str, u32)], remote: &[(&str, u32)]) -> Result<()> {
+        // Notice unusable names before anything has been changed.
+        let have_local = self.settings(Side::Local)?;
+        let have_remote = self.settings(Side::Remote)?;
+        if let Some((name, _)) = local.iter().find(|c| have_local.get(c.0).is_none()) {
+            return Err(SikError::NoSuchSetting(name.to_string()));
+        }
+        let mut old = Vec::new();
+        for &(name, _) in remote {
+            match have_remote.get(name) {
+                Some(value) => old.push((name, value)),
+                None => return Err(SikError::NoSuchSetting(name.to_string())),
+            }
+        }
+        self.apply(Side::Remote, remote)?;
+        let Err(cause) = self.apply(Side::Local, local) else {
             return Ok(());
         };
         match self.apply(Side::Remote, &old) {

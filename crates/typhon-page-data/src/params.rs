@@ -31,6 +31,18 @@ struct Page {
 }
 const KINDS: [Kind; 6] = [Kind::Copter, Kind::Plane, Kind::Rover, Kind::Sub, Kind::Heli, Kind::Tracker];
 
+/// A vehicle and the values to stage for it.
+type Waiting = (VehicleId, Vec<(String, f32)>);
+thread_local! {
+    /// Values another page wants staged, kept until the vehicle's parameters are here.
+    static INBOX: RefCell<Vec<Waiting>> = const { RefCell::new(Vec::new()) };
+}
+/// Stage these values for a vehicle as soon as the Params page shows its parameters. Writing still takes the user's
+/// review and confirmation there.
+pub(crate) fn stage_later(id: VehicleId, values: Vec<(String, f32)>) {
+    INBOX.with_borrow_mut(|i| i.push((id, values)));
+}
+
 pub fn build(ctx: &Rc<Ctx>) -> gtk::Widget {
     common::css();
     let table = Table::new(Select::One); let tree = Tree::new(); let toggle = |t: &str, tip: &str, n: &str| { let b = gtk::ToggleButton::with_label(t); b.set_tooltip_text(Some(tip)); named(b, n) };
@@ -110,8 +122,38 @@ impl Page {
     /// The vehicle whose parameters are shown.
     fn vehicle_id(&self) -> Option<VehicleId> { self.with(|m| match m.origin { Origin::Vehicle(i) => Some(i), _ => None }).flatten() }
 
+    fn take_inbox(self: &Rc<Self>) {
+        let ready = |id: VehicleId| self.models.borrow().iter().position(|m| m.origin == Origin::Vehicle(id) && !m.rows.is_empty());
+        let next = INBOX.with_borrow_mut(|inbox| {
+            let at = inbox.iter().position(|(id, _)| ready(*id).is_some())?;
+            Some(inbox.remove(at))
+        });
+        let Some((id, values)) = next else { return };
+        let Some(at) = ready(id) else { return };
+        let (mut staged, mut missing) = (0, Vec::new());
+        if let Some(m) = self.models.borrow_mut().get_mut(at) {
+            for (name, value) in values {
+                if m.find(&name).is_some() {
+                    m.stage(&name, value);
+                    staged += 1;
+                } else {
+                    missing.push(name);
+                }
+            }
+        }
+        self.finish_edit(true);
+        self.cur.set(Some(at));
+        self.show();
+        if missing.is_empty() {
+            self.ctx.toast(&format!("{staged} values ready. Review and write them when you want to"));
+        } else {
+            self.ctx.error(&format!("{staged} values ready; not on this vehicle: {}", missing.join(", ")));
+        }
+    }
+
     /// Show the selected vehicle, loading its parameters if that has not happened yet.
     fn follow(self: &Rc<Self>) {
+        self.take_inbox();
         let Some(v) = self.ctx.vehicle() else { return self.show_if_nothing() }; let at = self.models.borrow().iter().position(|m| m.origin == Origin::Vehicle(v.id));
         match at {
             Some(i) => { // Come back to the vehicle unless the user is working on a file or has another vehicle's edits open.
@@ -135,6 +177,7 @@ impl Page {
         let hold = self.with(|m| matches!(m.origin, Origin::File(_)) && !m.staged.is_empty()).unwrap_or(false);
         if at.is_none() && !hold && self.ctx.vehicle().is_none_or(|v| v.id == id) { self.finish_edit(true); self.cur.set(Some(i)); self.show(); } else if self.cur.get() == Some(i) { if same_names { self.after_edit() } else { self.show() } } else { self.show_origins(); }
         self.docs_for_vehicle(id);
+        if self.root.is_mapped() { self.take_inbox(); }
     }
     /// Another page or another station changed a value.
     fn sync(self: &Rc<Self>) { for id in self.ctx.hub.vehicle_ids() { if self.busy.borrow().contains(&id) || !self.models.borrow().iter().any(|m| m.origin == Origin::Vehicle(id)) { continue; } let v = self.ctx.hub.vehicle(id).params(); if !v.is_empty() { self.take(id, &v); } } }

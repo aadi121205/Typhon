@@ -69,6 +69,11 @@ fn threat(s: &VehicleState, t: &typhon_core::state::Traffic) -> tm::TrafficThrea
     let d = LatLon::new(la, lo).distance_m(LatLon::new(t.lat, t.lon)); let h = s.alt_msl.map_or(0.0, |a| (a - t.alt_m).abs());
     if d < 500.0 && h < 150.0 { tm::TrafficThreat::Danger } else if d < 2000.0 && h < 300.0 { tm::TrafficThreat::Near } else { tm::TrafficThreat::None }
 }
+/// What the selected vehicle says about its terrain data.
+pub fn terrain_line(ctx: &Ctx) -> Option<String> {
+    let r = ctx.terrain.as_ref()?.report(ctx.state()?.id.sys)?;
+    Some(if r.pending > 0 { format!("Terrain: {} tiles loaded, {} waiting", r.loaded, r.pending) } else { format!("Terrain: {} tiles loaded", r.loaded) })
+}
 pub fn parse_view(s: &str) -> Option<(LatLon, f64)> {
     let v: Vec<f64> = s.split(',').map(|x| x.trim().parse().ok()).collect::<Option<_>>()?;
     let [a, o, z] = v[..] else { return None };
@@ -131,7 +136,12 @@ impl MapPane {
         let (w, p, e2) = (Rc::downgrade(self), pop.clone(), e.clone()); let go = move || if let Some(m) = w.upgrade() { let t = e2.text().trim().to_string(); let mut c = m.ctx.config.borrow().clone(); c.map_url_template = t.clone(); match source(&c, "custom") { Ok(_) => { m.ctx.config.borrow_mut().map_url_template = t; m.use_source("custom"); p.popdown(); } Err(x) => m.ctx.error(&x) } };
         let g = go.clone(); e.connect_activate(move |_| g()); let r = ui::hbox(6); r.append(&e); let u = ui::button("Use", &[], move |_| go()); if cur == "custom" { u.add_css_class("suggested-action"); } r.append(&u); b.append(&r);
         let off = gtk::CheckButton::builder().label("Offline: only maps seen before").active(self.ctx.config.borrow().offline).build(); let w = Rc::downgrade(self);
-        off.connect_toggled(move |o| if let Some(m) = w.upgrade() { let on = o.is_active(); m.map.set_offline(on); m.ctx.save_config(|c| c.offline = on); }); b.append(&off);
+        off.connect_toggled(move |o| if let Some(m) = w.upgrade() { let on = o.is_active(); m.map.set_offline(on); if let Some(t) = &m.ctx.terrain { t.set_offline(on); } m.ctx.save_config(|c| c.offline = on); }); b.append(&off);
+        if let Some(t) = &self.ctx.terrain {
+            let send = gtk::CheckButton::builder().label("Send terrain heights to vehicles").active(t.enabled()).tooltip_text("Answers the vehicle when it asks for the ground height around it, as terrain following needs").build(); send.set_widget_name("fly-terrain");
+            let c = self.ctx.clone(); send.connect_toggled(move |x| c.set_terrain_serving(x.is_active())); b.append(&send);
+            if let Some(t) = terrain_line(&self.ctx) { b.append(&ui::label(&t, &["dim", "caption"])); }
+        }
         pop.set_child(Some(&b)); pop
     }
     pub fn use_source(&self, id: &str) {

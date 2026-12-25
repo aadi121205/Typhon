@@ -11,8 +11,13 @@ use typhon_core::{config::Config, Event, Hub, Vehicle, VehicleId, VehicleState};
 type StateFn = Box<dyn Fn(&Rc<Ctx>, Option<&VehicleState>)>;
 type EventFn = Box<dyn Fn(&Rc<Ctx>, &Event)>;
 
+/// `config.extra` key: "off" stops Typhon from sending terrain heights to vehicles.
+pub const TERRAIN_SERVE: &str = "terrain.serve";
+
 pub struct Ctx {
     pub hub: Hub,
+    /// Answers the vehicles' terrain requests. None without a home directory.
+    pub terrain: Option<typhon_core::terrain::TerrainServer>,
     pub config: RefCell<Config>,
     /// False when the config file could not be read: then it is never written over.
     config_ok: Cell<bool>,
@@ -31,7 +36,9 @@ impl Ctx {
         let (config, err) = match Config::load() { Ok(c) => (c, None), Err(e) => (Config::default(), Some(e)) };
         let hub = Hub::new(); hub.set_gcs_sysid(config.gcs_sysid); hub.set_rate_scale(config.rate_percent);
         if config.record_tlogs { hub.set_tlog_dir(Some(typhon_core::hub::default_tlog_dir())); }
-        let c = Rc::new(Self { hub, config: RefCell::new(config), config_ok: Cell::new(err.is_none()), window, toasts, stack, state: RefCell::new(None), selected: Cell::new(None), state_fns: Default::default(), event_fns: Default::default(), last_toast: Default::default() });
+        let terrain = hub.serve_terrain(&config.user_agent, config.offline, config.rate_percent);
+        if let Some(t) = &terrain { t.set_enabled(config.extra.get(TERRAIN_SERVE).is_none_or(|v| v != "off")); }
+        let c = Rc::new(Self { hub, terrain, config: RefCell::new(config), config_ok: Cell::new(err.is_none()), window, toasts, stack, state: RefCell::new(None), selected: Cell::new(None), state_fns: Default::default(), event_fns: Default::default(), last_toast: Default::default() });
         if let Some(e) = err { c.error(&format!("Settings not loaded: {e}")); }
         c.start(); c
     }
@@ -97,6 +104,10 @@ impl Ctx {
         match spec.parse::<typhon_core::LinkSpec>() { Ok(l) => { for x in self.hub.links().iter().filter(|x| x.spec == l) { self.hub.disconnect(x.id); } self.hub.connect(l); let s = spec.to_string(); self.save_config(|c| c.remember(&s)); } Err(e) => self.error(&e) }
     }
     pub fn disconnect_all(self: &Rc<Self>) { for l in self.hub.links() { self.hub.disconnect(l.id); } self.pick(); self.refresh(); }
+    pub fn set_terrain_serving(self: &Rc<Self>, on: bool) {
+        if let Some(t) = &self.terrain { t.set_enabled(on); }
+        self.save_config(|c| { if on { c.extra.remove(TERRAIN_SERVE); } else { c.extra.insert(TERRAIN_SERVE.into(), "off".into()); } });
+    }
     /// Names: fly, plan, setup, tune, params, logs, inspect.
     pub fn show_page(&self, name: &str) { self.stack.set_visible_child_name(name); }
 }

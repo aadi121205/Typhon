@@ -1,6 +1,8 @@
 //! Params, Logs and Inspect pages.
 mod common;
 mod fftplot;
+mod heatmap;
+mod ltools;
 pub mod inspect;
 mod logdata;
 pub mod logs;

@@ -19,7 +19,10 @@ fn popover(child: &impl IsA<gtk::Widget>) -> gtk::Popover { ui::margins(child, 6
 pub fn build(ctx: &Rc<Ctx>) -> adw::HeaderBar {
     let bar = adw::HeaderBar::builder().show_title(false).build(); bar.add_css_class("topbar");
     let (link, vehicle, mode, arm) = (chip("Connection"), chip("Vehicle"), chip("Flight mode"), chip("Arm or disarm")); let (batt, gps, ekf) = (chip("Battery"), chip("GPS"), chip("Pre-arm checks and EKF"));
-    for c in [&link, &vehicle, &mode, &arm] { bar.pack_start(&c.button); } for c in [&ekf, &gps, &batt] { bar.pack_end(&c.button); }
+    for c in [&link, &vehicle, &mode, &arm] { bar.pack_start(&c.button); }
+    let sim = ui::label("SIMULATION", &["sim-badge"]); sim.set_tooltip_text(Some("This vehicle is simulated: it has the parameters of ArduPilot's simulator")); sim.set_valign(gtk::Align::Center); sim.set_visible(false); bar.pack_start(&sim);
+    // Asked once for every vehicle on every connection, so that a real vehicle never inherits the mark.
+    let asked: Rc<RefCell<Option<(typhon_core::VehicleId, Vec<u32>)>>> = Default::default(); for c in [&ekf, &gps, &batt] { bar.pack_end(&c.button); }
 
     // Connection
     let lbox = ui::vbox(6); lbox.set_width_request(320); link.button.set_popover(Some(&popover(&lbox)));
@@ -45,6 +48,11 @@ pub fn build(ctx: &Rc<Ctx>) -> adw::HeaderBar {
     let last = RefCell::new(String::new()); let out = bar.clone();
     ctx.on_state(&bar.clone(), move |c, st| {
         let links = c.hub.links();
+        let key = st.filter(|s| !s.link_lost()).map(|s| (s.id, links.iter().map(|l| l.id).collect::<Vec<_>>()));
+        if key.is_none() { sim.set_visible(false); *asked.borrow_mut() = None; } else if *asked.borrow() != key {
+            sim.set_visible(false); *asked.borrow_mut() = key.clone(); let (sim, asked) = (sim.clone(), asked.clone());
+            if let Some(v) = c.vehicle() { c.run(move || v.param("SIM_SPEEDUP").is_some() || v.read_param("SIM_SPEEDUP").is_ok(), move |_, yes| if *asked.borrow() == key { sim.set_visible(yes); }); }
+        }
         let (t, l) = match (st, links.first()) {
             (_, None) => ("Connect".to_string(), "dim"),
             (Some(s), _) if s.link_lost() => (format!("LINK LOST {:.0} s", s.heartbeat_age), "danger"),

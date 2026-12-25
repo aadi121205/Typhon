@@ -1,8 +1,10 @@
 //! The Fly page: map, flight display, actions, messages, alerts, payload, joystick, video, replay and swarm.
 mod actions;
 mod alerts;
+mod checklist;
 pub mod drive;
 mod fields;
+mod followui;
 pub mod fly;
 pub mod joy;
 mod joypanel;
@@ -11,6 +13,8 @@ mod messages;
 mod payload;
 pub mod procedures;
 mod replay;
+mod rules;
+mod sensors;
 mod speech;
 mod swarm;
 mod values;

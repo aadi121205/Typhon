@@ -12,26 +12,46 @@
 #![forbid(unsafe_code)]
 
 mod analysis;
+mod compare;
 mod csv;
 mod dataflash;
 mod error;
+mod exif;
 mod expr;
 mod fft;
 mod format;
+mod geomag;
+mod geomag_tables;
+mod geotag;
 mod info;
+mod kml;
+mod magfit;
 mod names;
+mod report;
 mod series;
+mod solve;
+mod spectrogram;
+mod step;
 mod tlog;
 
 pub use analysis::{CheckResult, Evidence, Status};
+pub use compare::{param_differences, Align, ParamDifference, Summary};
 pub use dataflash::{DataflashLog, FieldInfo, LogKind, MessageInfo, Row, SkippedRange};
 pub use error::{Error, Result};
+pub use exif::{capture_time, with_gps, Position};
 pub use expr::Expression;
-pub use fft::{GyroSource, Peak, Spectrum, SpectrumOptions};
+pub use fft::{GyroSource, Peak, Sensor, Spectrum, SpectrumOptions};
 pub use format::Value;
+pub use geomag::{earth_field, EarthField};
+pub use geotag::{CameraEvent, GeotagPlan, Geotagged, Matching, Tagged};
 pub use info::{Event, LogError, ModeChange, Param, ParamChange, TextMessage, TrackPoint};
+pub use kml::{kmz, MissionPoint};
+pub use magfit::{Calibration, CompassFitResult, FieldError, MagFit, MagFitOptions};
 pub use names::{
     error_code_name, error_subsystem_name, event_name, mode_name, mode_reason_name, Vehicle,
 };
+pub use report::{Battery, FlightSummary};
 pub use series::{decimate_min_max, decimate_range, interpolate, Sample};
+pub use spectrogram::{NotchSuggestion, Spectrogram};
+pub use step::{StepAnalysis, StepResponse};
 pub use tlog::{Tlog, TlogIter, TlogRecord};

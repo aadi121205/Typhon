@@ -1,5 +1,7 @@
 //! MAVLink links, multi-vehicle state and ArduPilot operations. See docs/ARCHITECTURE.md.
+pub mod can;
 pub mod config;
+pub mod follow;
 pub mod frame;
 pub mod ftp;
 pub mod hub;
@@ -9,7 +11,11 @@ pub mod mission;
 pub mod modes;
 pub mod ntrip;
 pub mod params;
+pub mod rtkbase;
+pub mod scripts;
+pub mod sitl;
 pub mod state;
+pub mod terrain;
 pub mod vehicle;
 
 pub use hub::{Event, Hub, LinkInfo, LinkState, MsgStat, Replay};

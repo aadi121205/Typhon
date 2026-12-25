@@ -1,4 +1,9 @@
 //! `typhon`: the command line ground station.
+mod radio;
+mod can;
+mod rtk;
+mod script;
+mod sim;
 mod fw;
 mod logs;
 mod plan;
@@ -45,6 +50,21 @@ enum Cmd {
     /// Firmware: list, download, flash
     #[command(subcommand)]
     Firmware(fw::Cmd),
+    /// Telemetry radios (SiK, RFD900) on a USB port
+    #[command(subcommand)]
+    Radio(radio::Cmd),
+    /// DroneCAN devices, through the autopilot
+    #[command(subcommand)]
+    Can(can::Cmd),
+    /// RTK base station from a u-blox receiver on USB
+    #[command(subcommand)]
+    RtkBase(rtk::Cmd),
+    /// Lua scripts on the vehicle
+    #[command(subcommand)]
+    Script(script::Cmd),
+    /// Simulated vehicles on this computer
+    #[command(subcommand)]
+    Sim(sim::Cmd),
 }
 
 pub struct Cx { connect: Option<String>, sys: Option<u8>, pub json: bool, pub yes: bool, timeout: f32, pub config: Config }
@@ -88,6 +108,6 @@ fn main() {
     let c = Cli::parse();
     let config = Config::load().unwrap_or_else(|e| { eprintln!("typhon: config ignored: {e}"); Config::default() });
     let cx = Cx { connect: c.connect, sys: c.sys, json: c.json, yes: c.yes, timeout: c.timeout, config };
-    let r = match c.cmd { Cmd::Vehicle(v) => vehicle::run(&cx, v), Cmd::Log(l) => logs::run(&cx, l), Cmd::Plan(p) => plan::run(&cx, p), Cmd::Firmware(f) => fw::run(&cx, f) };
+    let r = match c.cmd { Cmd::Vehicle(v) => vehicle::run(&cx, v), Cmd::Log(l) => logs::run(&cx, l), Cmd::Plan(p) => plan::run(&cx, p), Cmd::Firmware(f) => fw::run(&cx, f), Cmd::Radio(x) => radio::run(&cx, x), Cmd::Can(x) => can::run(&cx, x), Cmd::RtkBase(x) => rtk::run(&cx, x), Cmd::Script(x) => script::run(&cx, x), Cmd::Sim(x) => sim::run(&cx, x) };
     if let Err(e) = r { eprintln!("typhon: {e}"); std::process::exit(1); }
 }

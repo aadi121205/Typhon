@@ -34,7 +34,7 @@ impl Log {
 struct Row { row: gtk::ListBoxRow, time: gtk::Label, count: gtk::Label }
 struct Shown { alert: Alert, widget: gtk::Box, text: gtk::Label, serial: u64 }
 pub struct Messages {
-    pub panel: gtk::Box, pub strip: gtk::Box, pub speaker: gtk::ToggleButton,
+    pub panel: gtk::Box, pub strip: gtk::Box, pub speaker: gtk::ToggleButton, head: gtk::Box,
     list: gtk::ListBox, log: RefCell<Log>, rows: RefCell<HashMap<u64, Row>>, many: Cell<bool>,
     alerts: RefCell<Vec<Shown>>, more: gtk::Label, unread: gtk::Button, serial: Cell<u64>,
 }
@@ -51,11 +51,13 @@ impl Messages {
         let panel = ui::vbox(2); panel.append(&head); let sc = ui::scroll(&list); sc.set_min_content_height(72); panel.append(&sc);
         let strip = ui::vbox(4); strip.set_halign(gtk::Align::Start); strip.set_valign(gtk::Align::Start); strip.set_accessible_role(gtk::AccessibleRole::Alert);
         let more = ui::label("", &["map-overlay", "fly-more"]); more.set_visible(false); strip.append(&more);
-        let me = Rc::new(Self { panel, strip, speaker, list, log: Default::default(), rows: Default::default(), many: Cell::new(false), alerts: Default::default(), more, unread, serial: Cell::new(0) });
+        let me = Rc::new(Self { panel, strip, speaker, head: head.clone(), list, log: Default::default(), rows: Default::default(), many: Cell::new(false), alerts: Default::default(), more, unread, serial: Cell::new(0) });
         let clear = ui::icon_button("edit-clear-all-symbolic", "Clear the list", { let w = Rc::downgrade(&me); move |_| if let Some(m) = w.upgrade() { m.list.remove_all(); m.rows.borrow_mut().clear(); m.log.borrow_mut().clear(); } }); clear.add_css_class("flat"); clear.add_css_class("fly-small"); head.append(&clear);
         let w = Rc::downgrade(&me); me.unread.connect_clicked(move |_| if let Some(m) = w.upgrade() { m.dismiss_all(); });
         me
     }
+    /// A button in the header of the list, before the others.
+    pub fn add_tool(&self, w: &impl IsA<gtk::Widget>) { self.head.insert_child_after(w, self.head.first_child().as_ref()); }
     /// With several vehicles every message says whose it is.
     pub fn set_many(&self, many: bool) { self.many.set(many); }
     pub fn text(&self, vehicle: VehicleId, severity: u8, text: &str) {

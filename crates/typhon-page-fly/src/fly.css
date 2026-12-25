@@ -35,3 +35,6 @@ button.fly-unread { background-color: @danger; color: @on_danger; border-color: 
 button.fly-joy-flag { min-height: 30px; padding: 0 10px; }
 .fly-joy-row { border: 1px solid @line; border-radius: 6px; padding: 6px; }
 .fly-side stackswitcher button, .fly-tabs button { padding: 2px 6px; min-height: 30px; font-size: 12px; min-width: 10px; }
+/* libadwaita draws dialog headers and boxed lists black in the light theme with the shared colour names. */
+.fly-dialog, .fly-dialog headerbar { background-color: @panel; color: @text; }
+.fly-dialog list.boxed-list { background-color: @panel; border: 1px solid @line; }

@@ -1,4 +1,5 @@
-//! Simulated hardware: a flight controller with the ArduPilot bootloader, and a pair of SiK radios.
+//! Simulated hardware: a flight controller with the ArduPilot bootloader, and a pair of SiK radios with their
+//! bootloader.
 //!
 //! Both run on simulated time, so waits and timeouts cost nothing. They exist for tests and for trying the
 //! upload and radio screens without risking real hardware.
@@ -408,6 +409,10 @@ impl SimBoard {
     }
 }
 
+fn unplugged() -> io::Error {
+    io::Error::new(io::ErrorKind::BrokenPipe, "the device was unplugged")
+}
+
 /// An open port of a [`SimBoard`]. It stops working when the board re-enumerates.
 #[derive(Debug)]
 pub struct SimPort {
@@ -419,10 +424,7 @@ impl SimPort {
     fn board(&self) -> io::Result<MutexGuard<'_, Board>> {
         let board = self.board.state();
         if !board.plugged_in || board.generation != self.generation {
-            return Err(io::Error::new(
-                io::ErrorKind::BrokenPipe,
-                "the device was unplugged",
-            ));
+            return Err(unplugged());
         }
         Ok(board)
     }
@@ -535,6 +537,9 @@ pub struct RadioState {
     /// Values in EEPROM, loaded at power-on.
     pub saved: Vec<(String, u32)>,
     pub reboots: usize,
+    /// AES key as hex digits, in use and in EEPROM.
+    pub key: String,
+    pub saved_key: String,
 }
 
 impl Default for RadioState {
@@ -563,8 +568,42 @@ impl Default for RadioState {
             saved: registers.clone(),
             registers,
             reboots: 0,
+            key: DEFAULT_KEY.into(),
+            saved_key: DEFAULT_KEY.into(),
         }
     }
+}
+
+const DEFAULT_KEY: &str = "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF";
+/// Where the SiK bootloader looks for the mark of a complete firmware.
+const SIGNATURE: usize = 0xf7fe;
+
+/// Something that goes wrong in the radio bootloader. Blocks count writes since the last erase.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RadioFault {
+    /// Power is lost at block `n`. Set `plugged_in` again to reconnect.
+    PowerLossAtBlock(usize),
+    /// The answer to block `n` never arrives.
+    SilentAtBlock(usize),
+    /// The byte at this address is stored wrongly.
+    CorruptByte(u32),
+    EraseFails,
+    /// `AT&UPDATE` is ignored.
+    NoBootloader,
+}
+
+/// The bootloader side of a simulated radio.
+#[derive(Debug)]
+pub struct RadioBoot {
+    /// Waiting for firmware rather than running it.
+    pub active: bool,
+    /// Four banks of 64 KiB.
+    pub flash: Vec<u8>,
+    pub fault: Option<RadioFault>,
+    pub erases: usize,
+    blocks: usize,
+    address: usize,
+    input: Vec<u8>,
 }
 
 /// State of a simulated radio pair, seen from the local one.
@@ -581,6 +620,18 @@ pub struct Radios {
     pub stuck_register: Option<(Side, usize)>,
     /// Commands received, in order.
     pub commands: Vec<String>,
+    /// Answers to `ATI`, `ATI2` and `ATI3`.
+    pub version: String,
+    pub board: u8,
+    pub frequency: u8,
+    /// RSSI, remote RSSI, noise and remote noise reported by `ATI7`.
+    pub link: [u32; 4],
+    /// The `AT&T=RSSI` stream is on.
+    pub reporting: bool,
+    /// A command that gets no answer.
+    pub ignored: Option<String>,
+    pub plugged_in: bool,
+    pub boot: RadioBoot,
     command_mode: bool,
     host_baud: u32,
     wire: Wire,
@@ -608,6 +659,26 @@ impl SimRadio {
             multipoint: false,
             stuck_register: None,
             commands: Vec::new(),
+            version: "SiK 2.2 on HM-TRP".into(),
+            board: 0x4e,
+            frequency: 0x91,
+            link: [200, 190, 40, 45],
+            reporting: false,
+            ignored: None,
+            plugged_in: true,
+            boot: RadioBoot {
+                active: false,
+                flash: {
+                    let mut flash = vec![0xff; 0x4_0000];
+                    flash[SIGNATURE..SIGNATURE + 2].copy_from_slice(&[0x3d, 0xc2]);
+                    flash
+                },
+                fault: None,
+                erases: 0,
+                blocks: 0,
+                address: 0,
+                input: Vec::new(),
+            },
             command_mode: false,
             host_baud: 57_600,
             wire: Wire::default(),
@@ -618,6 +689,46 @@ impl SimRadio {
     pub fn state(&self) -> MutexGuard<'_, Radios> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
+
+    /// Give both radios firmware with AES support.
+    pub fn with_encryption(self) -> Self {
+        self.add_register("ENCRYPTION_LEVEL", 0, 0);
+        self
+    }
+
+    /// Add a setting to both radios.
+    pub fn add_register(&self, name: &str, local: u32, remote: u32) {
+        let mut radios = self.state();
+        let radios = &mut *radios;
+        let both = [
+            (Some(&mut radios.local), local),
+            (radios.remote.as_mut(), remote),
+        ];
+        for (radio, value) in both {
+            if let Some(radio) = radio {
+                radio.registers.push((name.into(), value));
+                radio.saved.push((name.into(), value));
+            }
+        }
+    }
+}
+
+/// A small firmware image in Intel HEX that the simulated bootloader accepts, of about `len` bytes. With
+/// `banked`, part of it lies in the second bank.
+pub fn radio_firmware(len: usize, banked: bool) -> String {
+    use crate::ihex::record;
+    let mut out = Vec::new();
+    let data: Vec<u8> = (0..len.min(0x6000)).map(|i| (i % 251) as u8).collect();
+    for (i, line) in data.chunks(16).enumerate() {
+        out.push(record((0x400 + i * 16) as u16, 0, line));
+    }
+    out.push(record(SIGNATURE as u16, 0, &[0x3d, 0xc2]));
+    if banked {
+        out.push(record(0, 4, &[0, 1]));
+        out.push(record(0x8000, 0, &data[..data.len().min(64)]));
+    }
+    out.push(record(0, 1, &[]));
+    out.join("\n") + "\n"
 }
 
 impl Radios {
@@ -625,7 +736,122 @@ impl Radios {
         self.command_mode
     }
 
+    fn boot_receive(&mut self, data: &[u8]) {
+        use crate::sik_boot::proto::*;
+        if self.host_baud != crate::sik_boot::BOOT_BAUD {
+            return;
+        }
+        let banked = self.board & 0x80 != 0;
+        self.boot.input.extend_from_slice(data);
+        loop {
+            let Some(&command) = self.boot.input.first() else {
+                return;
+            };
+            let length = match command {
+                GET_SYNC | GET_DEVICE | CHIP_ERASE => 2,
+                LOAD_ADDRESS => 4 + usize::from(banked),
+                READ_MULTI => 3,
+                PROG_MULTI => match self.boot.input.get(1) {
+                    Some(&n) => 3 + usize::from(n),
+                    None => return,
+                },
+                // The reference uploader sends no end mark after it.
+                REBOOT => 1,
+                _ => {
+                    self.boot.input.remove(0);
+                    continue;
+                }
+            };
+            if self.boot.input.len() < length {
+                return;
+            }
+            let frame: Vec<u8> = self.boot.input.drain(..length).collect();
+            if command != REBOOT && frame[length - 1] != EOC {
+                continue;
+            }
+            match command {
+                GET_DEVICE => {
+                    let id = [self.board, self.frequency];
+                    self.wire.send(MS, &id);
+                }
+                CHIP_ERASE => {
+                    if self.boot.fault == Some(RadioFault::EraseFails) {
+                        continue;
+                    }
+                    self.boot.flash[0x400..0xf800].fill(0xff);
+                    self.boot.flash[0x1_0000..].fill(0xff);
+                    self.boot.erases += 1;
+                    self.boot.blocks = 0;
+                    self.wire.send(500 * MS, &[INSYNC, OK]);
+                    continue;
+                }
+                LOAD_ADDRESS => {
+                    let bank = if banked { frame[3] } else { 0 };
+                    self.boot.address =
+                        u32::from_le_bytes([frame[1], frame[2], bank, 0]) as usize;
+                }
+                PROG_MULTI => {
+                    let block = self.boot.blocks;
+                    self.boot.blocks += 1;
+                    match self.boot.fault {
+                        Some(RadioFault::PowerLossAtBlock(n)) if n == block => {
+                            self.plugged_in = false;
+                            self.boot.input.clear();
+                            self.wire.out.clear();
+                            return;
+                        }
+                        Some(RadioFault::SilentAtBlock(n)) if n == block => continue,
+                        _ => {}
+                    }
+                    for &byte in &frame[2..length - 1] {
+                        let bad = self.boot.fault
+                            == Some(RadioFault::CorruptByte(self.boot.address as u32));
+                        if let Some(cell) = self.boot.flash.get_mut(self.boot.address) {
+                            *cell = byte ^ u8::from(bad);
+                        }
+                        self.boot.address += 1;
+                    }
+                }
+                READ_MULTI => {
+                    let end = (self.boot.address + usize::from(frame[1])).min(self.boot.flash.len());
+                    let start = self.boot.address.min(end);
+                    let data = self.boot.flash[start..end].to_vec();
+                    self.boot.address = end;
+                    self.wire.send(MS, &data);
+                }
+                REBOOT => {
+                    self.boot.active = self.boot.flash[SIGNATURE..SIGNATURE + 2] != [0x3d, 0xc2];
+                    self.boot.input.clear();
+                    return;
+                }
+                _ => {}
+            }
+            self.wire.send(MS, &[INSYNC, OK]);
+        }
+    }
+
+    /// One line of `ATI7`, as the given end sees the link.
+    fn report(&self, side: Side) -> String {
+        let [a, b, c, d] = self.link;
+        let [rssi, remote, noise, remote_noise] = match side {
+            Side::Local => [a, b, c, d],
+            Side::Remote => [b, a, d, c],
+        };
+        let (remote, remote_noise) = if self.remote.is_some() {
+            (remote, remote_noise)
+        } else {
+            (0, 0)
+        };
+        format!(
+            "L/R RSSI: {rssi}/{remote}  L/R noise: {noise}/{remote_noise} pkts: {}  txe=1 rxe=2 stx=3 srx=4 ecc=5/6 temp=31 dco=0",
+            if self.remote.is_some() { 12 } else { 0 }
+        )
+    }
+
     fn receive(&mut self, data: &[u8]) {
+        if self.boot.active {
+            return self.boot_receive(data);
+        }
         let quiet = self.wire.now.saturating_sub(self.last_byte);
         self.last_byte = self.wire.now;
         if self.host_baud != self.baud {
@@ -672,13 +898,63 @@ impl Radios {
         } else {
             Some(&mut self.local)
         };
-        let Some(radio) = radio else { return };
+        if radio.is_none() || self.ignored.as_deref() == Some(line) {
+            return;
+        }
         let prefix = if self.multipoint { "[1] " } else { "" };
+        let report = self.report(side);
+        match rest {
+            // None of these is answered.
+            "&T" => {
+                self.reporting = false;
+                return self.wire.out.clear();
+            }
+            "&T=RSSI" => {
+                self.reporting = !self.reporting;
+                return;
+            }
+            "&UPDATE" if !remote => {
+                if self.boot.fault != Some(RadioFault::NoBootloader) {
+                    self.boot.active = true;
+                    self.boot.flash[SIGNATURE..SIGNATURE + 2].fill(0xff);
+                    self.boot.input.clear();
+                    self.command_mode = false;
+                    self.wire.out.clear();
+                }
+                return;
+            }
+            _ => {}
+        }
+        let radio = if remote {
+            self.remote.as_mut()
+        } else {
+            Some(&mut self.local)
+        };
+        let Some(radio) = radio else { return };
+        let level = radio
+            .registers
+            .iter()
+            .find(|r| r.0 == "ENCRYPTION_LEVEL")
+            .map(|r| r.1);
+        let key_digits = level.map(|l| 16 * (1 + (l as usize & 0xf)));
         let answer = match rest {
             "" => "OK".to_string(),
-            "I" | "I0" => format!("{prefix}SiK 2.2 on HM-TRP"),
-            "I2" => format!("{prefix}77"),
-            "I3" => format!("{prefix}145"),
+            "I" | "I0" => format!("{prefix}{}", self.version),
+            "I2" => format!("{prefix}{}", self.board),
+            "I3" => format!("{prefix}{}", self.frequency),
+            "I4" => format!("{prefix}1"),
+            "I7" => format!("{prefix}{report}"),
+            "&E?" => match key_digits {
+                Some(n) => radio.key[..n.min(radio.key.len())].to_string(),
+                None => "ERROR".into(),
+            },
+            "&F" => {
+                let defaults = RadioState::default().registers;
+                for (i, register) in radio.registers.iter_mut().enumerate().skip(1) {
+                    register.1 = defaults.get(i).map_or(0, |d| d.1);
+                }
+                "OK".into()
+            }
             "I5" => {
                 let list = radio.registers.iter().enumerate();
                 let lines: Vec<_> = list
@@ -688,10 +964,12 @@ impl Radios {
             }
             "&W" => {
                 radio.saved = radio.registers.clone();
+                radio.saved_key = radio.key.clone();
                 "OK".into()
             }
             "Z" => {
                 radio.registers = radio.saved.clone();
+                radio.key = radio.saved_key.clone();
                 radio.reboots += 1;
                 if !remote {
                     self.command_mode = false;
@@ -702,6 +980,13 @@ impl Radios {
                 self.command_mode = false;
                 return;
             }
+            _ if rest.starts_with("&E=") => match key_digits {
+                Some(n) if rest.len() >= 3 + n && rest[3..].bytes().all(|b| b.is_ascii_hexdigit()) => {
+                    radio.key.replace_range(..n, &rest[3..3 + n]);
+                    format!("key len {}\r\nOK", n / 2)
+                }
+                _ => "ERROR".into(),
+            },
             _ => {
                 let set = rest.strip_prefix('S').and_then(|r| r.split_once('='));
                 let set =
@@ -726,14 +1011,25 @@ impl Radios {
 impl Transport for SimRadio {
     fn read(&mut self, buf: &mut [u8], timeout: Duration) -> io::Result<usize> {
         let mut radio = self.state();
-        if !radio.command_mode && radio.wire.out.is_empty() {
+        if !radio.plugged_in {
+            return Err(unplugged());
+        }
+        if radio.reporting && radio.command_mode && radio.wire.out.is_empty() {
+            let line = format!("{}\r\n", radio.report(Side::Local));
+            radio.wire.send(Duration::from_secs(1), line.as_bytes());
+        }
+        if !radio.command_mode && !radio.boot.active && radio.wire.out.is_empty() {
             // Telemetry from the vehicle passes through.
             radio.wire.send(50 * MS, &[0xfe, 9, 0, 1, 1, 0, b'O', b'K']);
         }
         Ok(radio.wire.read(buf, timeout))
     }
     fn write_all(&mut self, data: &[u8]) -> io::Result<()> {
-        self.state().receive(data);
+        let mut radio = self.state();
+        if !radio.plugged_in {
+            return Err(unplugged());
+        }
+        radio.receive(data);
         Ok(())
     }
     fn clear_input(&mut self) -> io::Result<()> {

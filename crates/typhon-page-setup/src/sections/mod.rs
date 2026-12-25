@@ -13,3 +13,7 @@ pub mod outputs;
 pub mod radio;
 pub mod rtk;
 pub mod sik;
+pub mod can;
+pub mod scripts;
+pub mod osdlayout;
+pub mod sim;

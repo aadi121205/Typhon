@@ -2,6 +2,7 @@
 use crate::common::{self, bytes, clear, clock, file_name, named, sig, spacer};
 use crate::fftplot::{SpectrumPlot, AXES};
 use crate::logdata::{self as ld, Kind, Open, PRESETS};
+use crate::ltools::Tools;
 use crate::plotview::PlotView;
 use crate::table::{styled, Node, Select, Table, Text, Tree};
 use adw::prelude::*;
@@ -31,7 +32,7 @@ struct Page {
     entries: Rc<RefCell<(Option<VehicleId>, Vec<LogEntry>)>>, onboard: Table, onboard_note: gtk::Label, job: RefCell<Option<Download>>, job_box: gtk::Box, job_text: gtk::Label, job_bar: gtk::ProgressBar, listing: Cell<bool>, recent: gtk::ListBox,
     findings: gtk::ListBox, map: RefCell<Option<MapView>>, map_box: gtk::Paned, expr_note: gtk::Label, fft: SpectrumPlot, fft_note: gtk::Label, fft_list: gtk::Label, fft_pick: gtk::DropDown, fft_all: Rc<RefCell<Vec<typhon_logs::Spectrum>>>, fft_quiet: Cell<bool>, fft_done: Cell<bool>, fft_span: gtk::ToggleButton,
     events: Table, event_rows: Rc<RefCell<Vec<usize>>>, event_search: gtk::SearchEntry, params: Table, param_rows: Rc<RefCell<Vec<ParamRow>>>, param_shown: Rc<RefCell<Vec<usize>>>, param_search: gtk::SearchEntry, param_toggles: [gtk::ToggleButton; 3], param_note: gtk::Label, messages: gtk::DropDown, message_names: gtk::StringList, message_box: gtk::Box, message_name: RefCell<String>, message_table: RefCell<Option<Table>>,
-    tlog: gtk::Box,
+    tlog: gtk::Box, lab: Rc<Tools>,
 }
 fn data_dir() -> PathBuf { typhon_core::hub::default_tlog_dir().with_file_name("logs") }
 fn log_path(id: VehicleId, l: &LogEntry) -> PathBuf { data_dir().join(format!("vehicle{}-log{}-{}.bin", id.sys, l.id, l.time_utc.map(|t| typhon_core::hub::stamp(t as u64)).unwrap_or_else(|| l.size.to_string()))) }
@@ -44,9 +45,9 @@ pub fn build(ctx: &Rc<Ctx>) -> gtk::Widget {
         entries: Default::default(), onboard: Table::new(Select::None), onboard_note: ui::wrapped("", &["dim"]), job: Default::default(), job_box: ui::vbox(4), job_text: ui::label("", &["numeric"]), job_bar: gtk::ProgressBar::new(), listing: Cell::new(false), recent: list(), findings: named(list(), "logs-findings"), map: Default::default(), map_box: gtk::Paned::new(gtk::Orientation::Horizontal), expr_note: named(ui::wrapped("", &["danger"]), "logs-expr-note"),
         fft: SpectrumPlot::new(), fft_note: named(ui::wrapped("", &["warn"]), "fft-note"), fft_list: named(ui::wrapped("", &["numeric"]), "fft-peaks"), fft_pick: gtk::DropDown::from_strings(&[]), fft_all: Default::default(), fft_quiet: Cell::new(false), fft_done: Cell::new(false), fft_span: toggle("Only the plotted span", "Use the time span shown in the plots instead of the whole log"),
         events: Table::new(Select::One), event_rows: Default::default(), event_search: search("Search events and messages"), params: Table::new(Select::None), param_rows: Default::default(), param_shown: Default::default(), param_search: search("Search parameters"), param_toggles: [toggle("Not default", "Values that differ from the firmware default"), toggle("Changed in flight", "Values that changed while logging"), named(toggle("Differs from vehicle", "Values that differ from the connected vehicle"), "logs-param-differs")], param_note: named(ui::label("", &["dim"]), "logs-param-note"),
-        messages, message_names: names, message_box: ui::vbox(0), message_name: Default::default(), message_table: Default::default(), tlog: ui::vbox(8),
+        lab: Tools::new(ctx), messages, message_names: names, message_box: ui::vbox(0), message_name: Default::default(), message_table: Default::default(), tlog: ui::vbox(8),
     });
-    p.layout(); p.side_vehicle(); p.plot_tab(); p.fft_tab(); p.events_tab(); p.params_tab(); p.messages_tab(); p.wire(); p.show_recent(); p.list_onboard(); p.root.clone().upcast()
+    p.layout(); p.side_vehicle(); p.plot_tab(); p.fft_tab(); p.events_tab(); p.params_tab(); p.messages_tab(); p.tabs.add_named(&p.lab.root, Some("tools")); p.wire(); p.show_recent(); p.list_onboard(); p.root.clone().upcast()
 }
 
 impl Page {
@@ -56,7 +57,7 @@ impl Page {
         let s = ui::vbox(0); let r = ui::hbox(0); r.add_css_class("tool-row"); r.append(&self.tree_search); s.append(&r); s.append(&self.tree.root); self.side.add_named(&s, Some("signals")); self.findings.set_placeholder(Some(&ui::wrapped("Open a log to have it checked.", &["dim"]))); self.side.add_named(&ui::scroll(&self.findings), Some("findings"));
         readable_buttons(); let e = ui::empty("document-open-recent-symbolic", "No log open", "Download a log from the vehicle, or open a .bin, .log or .tlog file. You can also drop one here."); let p = self.clone(); let b = ui::button("Open a log…", &["suggested-action"], move |_| p.choose()); b.set_halign(gtk::Align::Center); e.set_child(Some(&b)); self.main.add_named(&e, Some("empty"));
         let w = ui::vbox(12); w.set_valign(gtk::Align::Center); let sp = gtk::Spinner::new(); sp.set_spinning(true); sp.set_size_request(32, 32); w.append(&sp); let l = named(ui::label("", &["dim"]), "logs-loading"); l.set_halign(gtk::Align::Center); w.append(&l); self.main.add_named(&w, Some("loading"));
-        let v = ui::vbox(0); let top = ui::hbox(8); top.add_css_class("tool-row"); self.title.set_ellipsize(gtk::pango::EllipsizeMode::Middle); self.title.set_hexpand(true); self.title.set_width_chars(8); top.append(&common::segments(&self.tabs, &[("plot", "Plots"), ("fft", "Gyro noise"), ("events", "Events"), ("messages", "Messages"), ("params", "Parameters")])); top.append(&self.title); top.append(&self.export_menu()); v.append(&top); v.append(&self.tabs); self.main.add_named(&v, Some("log")); let t = gtk::ScrolledWindow::builder().child(&self.tlog).build(); self.main.add_named(&t, Some("tlog"));
+        let v = ui::vbox(0); let top = ui::hbox(8); top.add_css_class("tool-row"); self.title.set_ellipsize(gtk::pango::EllipsizeMode::Middle); self.title.set_hexpand(true); self.title.set_width_chars(8); top.append(&common::segments(&self.tabs, &[("plot", "Plots"), ("fft", "Gyro noise"), ("events", "Events"), ("messages", "Messages"), ("params", "Parameters"), ("tools", "Tools")])); top.append(&self.title); top.append(&self.export_menu()); v.append(&top); v.append(&self.tabs); self.main.add_named(&v, Some("log")); let t = gtk::ScrolledWindow::builder().child(&self.tlog).build(); self.main.add_named(&t, Some("tlog"));
         let body = ui::hbox(0); body.append(&side); body.append(&self.main); body.set_vexpand(true); self.root.append(&body); self.root.set_widget_name("logs-page"); let p = self.clone(); common::drop_files(&self.root, move |f| p.open(&f));
         let g = gio::SimpleActionGroup::new(); let p = self.clone(); common::action(&g, "open", move |f| p.open(Path::new(f))); let p = self.clone(); common::action(&g, "download", move |id| if let Ok(n) = id.parse::<u16>() { p.download(n) }); let p = self.clone(); common::action(&g, "message", move |m| p.show_message(m)); let p = self.clone(); common::action(&g, "jump", move |t| if let Ok(t) = t.parse::<f64>() { p.tabs.set_visible_child_name("plot"); p.plots.jump(t, 5.0) });
         for (n, f) in [("export-kml", Self::export_kml as fn(&Rc<Self>, &Path)), ("export-gpx", Self::export_gpx), ("export-csv", Self::export_csv), ("export-plot", Self::export_plot), ("export-params", Self::export_params)] { let p = self.clone(); common::action(&g, n, move |t| f(&p, Path::new(t))); } self.root.insert_action_group("logs", Some(&g));
@@ -112,7 +113,7 @@ impl Page {
     }
     fn show_log(self: &Rc<Self>, o: Rc<Open>, turn: u32) {
         let d = o.range.1 - o.range.0; let bad = o.log.skipped_bytes(); self.title.set_text(&format!("{}  ·  {}  ·  {}{}", file_name(&o.path), clock(d), bytes(o.log.size() as f64), if bad > 4096 { format!("  ·  {} unreadable", bytes(bad as f64)) } else { String::new() })); self.title.set_tooltip_text(Some(&format!("{}\n{}\n{}", o.path.display(), o.firmware.clone().unwrap_or_default(), o.start_utc.map(|u| format!("Started {} UTC", typhon_core::hub::stamp(u as u64).replace('_', " "))).unwrap_or_default())));
-        *self.open.borrow_mut() = Some(o.clone()); self.main.set_visible_child_name("log"); self.tabs.set_visible_child_name("plot"); self.fft_done.set(false); self.plots.set_open(Some(o.clone())); ui::set_text(&self.expr_note, ""); self.expr_note.set_visible(false);
+        *self.open.borrow_mut() = Some(o.clone()); self.lab.set_log(o.clone()); self.main.set_visible_child_name("log"); self.tabs.set_visible_child_name("plot"); self.fft_done.set(false); self.plots.set_open(Some(o.clone())); ui::set_text(&self.expr_note, ""); self.expr_note.set_visible(false);
         self.tree_search.set_text(""); self.fill_tree(); self.side.set_visible_child_name("signals"); self.show_events(); self.show_params(); let n: Vec<&str> = o.messages.iter().map(|m| m.name.as_str()).collect(); *self.message_name.borrow_mut() = String::new(); self.message_names.splice(0, self.message_names.n_items(), &n); self.map_track();
         if !PRESETS[0].resolve(&o.log).is_empty() { self.plots.preset(&PRESETS[0]); }
         self.findings.remove_all(); self.findings.append(&ui::label("Checking…", &["dim"])); let (log, p) = (o.log.clone(), self.clone()); self.ctx.run(move || log.analyze(), move |_, r| if p.turn.get() == turn { p.show_findings(r) });
