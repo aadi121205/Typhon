@@ -1,6 +1,10 @@
 //! Mission planning without a vehicle or a GUI: items, files, surveys, statistics, checks and terrain.
 //!
 //! A mission is a `Vec<MissionItem>` laid out as on the vehicle: item 0 is home and item numbers equal indices.
+
+/// How Typhon names itself to map, terrain and firmware servers.
+pub const USER_AGENT: &str = "Typhon/0.1 (+https://github.com/aadi121205/Typhon)";
+
 mod archive;
 pub mod commands;
 pub mod edit;

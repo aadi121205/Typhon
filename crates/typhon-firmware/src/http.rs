@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-pub const DEFAULT_USER_AGENT: &str = "gcs-client/0.1";
+pub const DEFAULT_USER_AGENT: &str = "Typhon/0.1 (+https://github.com/aadi121205/Typhon)";
 pub const FIRMWARE_HOST: &str = "firmware.ardupilot.org";
 pub const AUTOTEST_HOST: &str = "autotest.ardupilot.org";
 
@@ -450,7 +450,7 @@ pub(crate) mod tests {
     }
 
     fn client(dir: &TempDir) -> Client {
-        let mut c = Client::with("gcs-client/0.1", &dir.0);
+        let mut c = Client::with(DEFAULT_USER_AGENT, &dir.0);
         c.allow_loopback = true;
         c
     }
@@ -479,7 +479,7 @@ pub(crate) mod tests {
         );
         assert_eq!(fs::read(&offline.path).unwrap(), b"hello");
         let log = log.lock().unwrap();
-        assert!(log[0].to_lowercase().contains("user-agent: gcs-client/0.1"));
+        assert!(log[0].to_lowercase().contains("user-agent: typhon/0.1 (+https://github.com/aadi121205/typhon)"));
         assert!(log[1].to_lowercase().contains("if-none-match: \"abc\""));
         // A damaged copy is not served.
         fs::write(&offline.path, b"hellO").unwrap();

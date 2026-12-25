@@ -16,6 +16,8 @@ pub use hub::{Event, Hub, LinkInfo, LinkState, MsgStat, Replay};
 pub use frame::Frame;
 pub use link::LinkSpec;
 pub use mavlink::dialects::ardupilotmega as dialect;
+/// Message id of a name such as `RAW_IMU`.
+pub fn message_id(name: &str) -> Option<u32> { <dialect::MavMessage as mavlink::Message>::message_id_from_name(name) }
 pub use params::Param;
 pub use state::{VehicleClass, VehicleId, VehicleState};
 pub use typhon_plan::{MissionItem, PlanKind};

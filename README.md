@@ -4,7 +4,7 @@ A Linux-native ground control station for [ArduPilot](https://ardupilot.org), wr
 
 ![Fly page](docs/screenshots/fly.png)
 
-> **Early release.** Typhon has been tested against the ArduPilot simulator (Copter, Plane and Rover), not yet on real aircraft. Flashing firmware has only been tested on a simulated bootloader. Keep an RC transmitter in hand, take propellers off for bench work, and keep another ground station available.
+> **Early release.** Typhon has been tested against the ArduPilot simulator (Copter, Plane and Rover) and, reading only, with one real flight controller over USB. It has not been tested on real aircraft. Flashing firmware has only been tested on a simulated bootloader. Keep an RC transmitter in hand, take propellers off for bench work, and keep another ground station available.
 
 ## What it does
 
@@ -26,7 +26,7 @@ Dangerous actions need a press and hold. Connections: serial, UDP and TCP, with 
 
 ### Not tested yet
 
-Real aircraft and real serial hardware, complete accelerometer, radio and ESC calibration, AutoTune, SiK radio setup, RTK setup from the GUI, live video, and joysticks. Treat these with extra care and please report what you find.
+Real aircraft, changing settings on real hardware, complete accelerometer, radio and ESC calibration, AutoTune, SiK radio setup, RTK setup from the GUI, live video, and joysticks. Treat these with extra care and please report what you find.
 
 ## Install
 

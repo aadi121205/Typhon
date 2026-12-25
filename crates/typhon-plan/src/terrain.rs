@@ -163,7 +163,7 @@ pub struct HttpSource {
 
 impl HttpSource {
     pub fn new(resolution: Resolution) -> Self {
-        Self::with_options("https://terrain.ardupilot.org", "gcs-client/0.1", resolution)
+        Self::with_options("https://terrain.ardupilot.org", crate::USER_AGENT, resolution)
     }
     pub fn with_options(base_url: &str, user_agent: &str, resolution: Resolution) -> Self {
         let agent = ureq::Agent::config_builder()

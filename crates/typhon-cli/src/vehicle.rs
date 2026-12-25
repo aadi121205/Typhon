@@ -162,7 +162,11 @@ pub fn run(cx: &Cx, c: Cmd) -> Res {
         Cmd::Prearm => { let v = cx.vehicle()?; settle(&v)?; let n = v.state().map_err(s)?.message_serial; let _ = v.prearm_checks(); std::thread::sleep(Duration::from_millis(1200)); let st = v.state().map_err(s)?; let new = (st.message_serial - n) as usize; let mut p: Vec<_> = st.messages.iter().rev().take(new).filter(|m| m.text.contains("PreArm") || m.text.contains("Arm:")).map(|m| m.text.clone()).collect(); p.sort(); p.dedup(); for x in &p { out!("{x}"); } if p.is_empty() { match st.prearm_ok { Some(false) => return Err("not ready, but the vehicle gave no reason".into()), Some(true) => out!("Ready to arm."), None => out!("The vehicle does not report pre-arm state.") } } else { return Err("not ready to arm".into()); } }
         Cmd::Calibrate(k) => calibrate(cx, k)?,
         Cmd::Param(p) => param(cx, p)?,
-        Cmd::Inspect { message, watch } => { let v = cx.vehicle()?; std::thread::sleep(Duration::from_millis(2500)); loop {
+        Cmd::Inspect { message, watch } => { let v = cx.vehicle()?; std::thread::sleep(Duration::from_millis(2500));
+            // Not every message is streamed, so ask for the one that was named. The rate lasts until the vehicle restarts.
+            if let Some(n) = &message { let seen = || v.hub.message_stats().iter().any(|m| m.name.eq_ignore_ascii_case(n) && m.sys == v.id.sys);
+                if !seen() { let id = typhon_core::message_id(&n.to_uppercase()).ok_or_else(|| format!("there is no message called {n}"))?; v.message_interval(id, 5.0).map_err(|e| format!("no {n} message received: {e}"))?; let t = Instant::now(); while !seen() && t.elapsed() < Duration::from_secs(2) { std::thread::sleep(Duration::from_millis(50)); } } }
+            loop {
             let st = v.hub.message_stats(); if watch && !cx.json { out!("\x1b[H\x1b[2J"); }
             match &message { None => for m in &st { out!("{:>3}/{:<3} {:<32} {:>6.1} Hz {:>8}", m.sys, m.comp, m.name, m.hz, m.count); }, Some(n) => { let m = st.iter().find(|m| m.name.eq_ignore_ascii_case(n) && m.sys == v.id.sys).ok_or_else(|| format!("no {n} message received"))?; out!("{}", serde_json::to_string_pretty(&m.last.decode().ok_or("message cannot be decoded")?).map_err(s)?); } }
             if !watch { break; } std::thread::sleep(Duration::from_millis(500)); } }

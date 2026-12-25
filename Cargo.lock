@@ -1599,7 +1599,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "typhon-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "clap",
  "libc",
@@ -1612,7 +1612,7 @@ dependencies = [
 
 [[package]]
 name = "typhon-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "libc",
  "mavlink",
@@ -1626,7 +1626,7 @@ dependencies = [
 
 [[package]]
 name = "typhon-firmware"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64",
  "crc32fast",
@@ -1642,7 +1642,7 @@ dependencies = [
 
 [[package]]
 name = "typhon-gui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gtk4",
  "typhon-page-data",
@@ -1654,7 +1654,7 @@ dependencies = [
 
 [[package]]
 name = "typhon-logs"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "rustfft",
  "serde",
@@ -1663,7 +1663,7 @@ dependencies = [
 
 [[package]]
 name = "typhon-map"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gtk4",
  "ureq",
@@ -1671,7 +1671,7 @@ dependencies = [
 
 [[package]]
 name = "typhon-page-data"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gtk4",
  "libadwaita",
@@ -1687,7 +1687,7 @@ dependencies = [
 
 [[package]]
 name = "typhon-page-fly"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "evdev",
  "gstreamer",
@@ -1707,7 +1707,7 @@ dependencies = [
 
 [[package]]
 name = "typhon-page-plan"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gtk4",
  "libadwaita",
@@ -1725,7 +1725,7 @@ dependencies = [
 
 [[package]]
 name = "typhon-page-setup"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gtk4",
  "libadwaita",
@@ -1742,7 +1742,7 @@ dependencies = [
 
 [[package]]
 name = "typhon-plan"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "roxmltree",
  "serde",
@@ -1754,7 +1754,7 @@ dependencies = [
 
 [[package]]
 name = "typhon-ui"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gtk4",
  "libadwaita",
@@ -1765,7 +1765,7 @@ dependencies = [
 
 [[package]]
 name = "typhon-widgets"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gtk4",
  "libadwaita",

@@ -14,7 +14,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 use ureq::http::StatusCode;
 
-pub const DEFAULT_USER_AGENT: &str = "gcs-client/0.1";
+pub const DEFAULT_USER_AGENT: &str = "Typhon/0.1 (+https://github.com/aadi121205/Typhon)";
 const NET_THREADS: usize = 8;
 const DISK_THREADS: usize = 3;
 

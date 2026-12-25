@@ -29,6 +29,10 @@ impl VehicleClass {
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Battery { pub id: u8, pub voltage: Option<f32>, pub current: Option<f32>, pub remaining_pct: Option<u8>, pub consumed_mah: Option<i32>, pub cells: Vec<f32>, pub temperature_c: Option<f32> }
+impl Battery {
+    /// The monitor works but measures almost nothing: no pack is connected, as on USB power. The vehicle still counts a charge down from full, which means nothing then.
+    pub fn no_pack(&self) -> bool { self.voltage.is_some_and(|v| v < 1.0) }
+}
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Gps { pub fix: u8, pub sats: Option<u8>, pub hdop: Option<f32>, pub lat: f64, pub lon: f64, pub alt_msl: f32, pub h_acc_m: Option<f32> }
 impl Gps {
@@ -165,7 +169,7 @@ impl VehicleState {
                 let b = self.battery_mut(0);
                 b.voltage = match s.voltage_battery { 0 | u16::MAX => None, v => Some(v as f32 / 1000.0) };
                 b.current = dash(s.current_battery, -1, |c| c as f32 / 100.0);
-                b.remaining_pct = if (0..=100).contains(&s.battery_remaining) { Some(s.battery_remaining as u8) } else { None };
+                b.remaining_pct = if (0..=100).contains(&s.battery_remaining) && !b.no_pack() { Some(s.battery_remaining as u8) } else { None };
             }
             M::BATTERY_STATUS(s) => {
                 let b = self.battery_mut(s.id);
@@ -173,7 +177,7 @@ impl VehicleState {
                 if !b.cells.is_empty() { b.voltage = Some(b.cells.iter().sum()); }
                 b.current = dash(s.current_battery, -1, |c| c as f32 / 100.0);
                 b.consumed_mah = dash(s.current_consumed, -1, |c| c);
-                b.remaining_pct = if (0..=100).contains(&s.battery_remaining) { Some(s.battery_remaining as u8) } else { None };
+                b.remaining_pct = if (0..=100).contains(&s.battery_remaining) && !b.no_pack() { Some(s.battery_remaining as u8) } else { None };
                 b.temperature_c = dash(s.temperature, i16::MAX, |t| t as f32 / 100.0);
             }
             M::GPS_RAW_INT(g) => self.gps = Some(Gps { fix: g.fix_type as u8, sats: dash(g.satellites_visible, u8::MAX, |s| s), hdop: dash(g.eph, u16::MAX, |e| e as f32 / 100.0), lat: g.lat as f64 / 1e7, lon: g.lon as f64 / 1e7, alt_msl: g.alt as f32 / 1000.0, h_acc_m: dash(g.h_acc, 0, |h| h as f32 / 1000.0) }),
@@ -217,4 +221,13 @@ impl VehicleState {
         }
     }
     fn mag(&mut self, c: MagCal) { match self.mag_cal.iter_mut().find(|m| m.compass == c.compass) { Some(m) => *m = c, None => { self.mag_cal.push(c); self.mag_cal.sort_by_key(|m| m.compass); } } }
+}
+#[cfg(test)]
+mod battery_tests {
+    use super::*;
+    #[test] fn no_pack_has_no_charge() {
+        use mavlink::dialects::ardupilotmega::SYS_STATUS_DATA; let mut s = VehicleState::new(VehicleId { sys: 1, comp: 1 });
+        let mut at = |mv: u16| { let m = MavMessage::SYS_STATUS(SYS_STATUS_DATA { voltage_battery: mv, battery_remaining: 59, ..Default::default() }); let mut d = crate::frame::Decoder::default(); d.push(&crate::frame::encode_message(0, 1, 1, &m, None)); s.apply(&d.next(0, 0).unwrap(), &m); let b = s.battery().unwrap(); (b.no_pack(), b.remaining_pct) };
+        assert_eq!((at(8), at(11_100)), ((true, None), (false, Some(59))));
+    }
 }

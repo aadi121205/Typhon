@@ -52,7 +52,7 @@ type Pos<'a> = &'a dyn Fn() -> Option<(f64, f64, f32)>;
 fn session(c: &NtripConfig, stop: &AtomicBool, bytes: &AtomicU64, status: &Mutex<String>, pos: Pos, send: &dyn Fn(&[u8])) -> Result<(), String> {
     let e = |x: std::io::Error| format!("NTRIP: {x}"); let mut s = TcpStream::connect((c.host.as_str(), c.port)).map_err(e)?; s.set_read_timeout(Some(Duration::from_secs(1))).map_err(e)?;
     // One write: some casters read the request only once.
-    let req = format!("GET /{} HTTP/1.0\r\nHost: {}\r\nUser-Agent: NTRIP gcs-client/0.1\r\nAuthorization: Basic {}\r\nConnection: close\r\n\r\n", c.mountpoint, c.host, b64(format!("{}:{}", c.user, c.password).as_bytes())); s.write_all(req.as_bytes()).map_err(e)?;
+    let req = format!("GET /{} HTTP/1.0\r\nHost: {}\r\nUser-Agent: NTRIP {}\r\nAuthorization: Basic {}\r\nConnection: close\r\n\r\n", c.mountpoint, c.host, typhon_plan::USER_AGENT, b64(format!("{}:{}", c.user, c.password).as_bytes())); s.write_all(req.as_bytes()).map_err(e)?;
     let mut buf = vec![]; let mut b = [0u8; 4096]; let mut header = true; let mut idle = 0; let mut gga = std::time::Instant::now() - Duration::from_secs(60);
     while !stop.load(Relaxed) {
         if !header && gga.elapsed().as_secs() >= 10 { if let Some(p) = pos() { let _ = s.write_all(gga_line(p).as_bytes()); } gga = std::time::Instant::now(); }

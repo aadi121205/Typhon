@@ -9,7 +9,7 @@ use typhon_firmware::{CancelToken, Client};
 
 fn client(name: &str) -> Client {
     let dir = std::env::temp_dir().join(format!("typhon-fw-net-{}-{name}", std::process::id()));
-    Client::with("gcs-client/0.1", dir)
+    Client::with("Typhon/0.1 (+https://github.com/aadi121205/Typhon)", dir)
 }
 
 #[test]

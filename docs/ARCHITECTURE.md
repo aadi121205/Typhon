@@ -21,7 +21,7 @@ Linux-native ArduPilot ground station. Rust workspace, GTK4 + libadwaita GUI, fu
 - Widgets take plain values, never MAVLink types. They do no I/O on the main thread.
 - Redraw only when something changed. Target 60 fps on integrated graphics while panning the map with live telemetry.
 - Never put an API token in the source tree. Tokens live in `~/.config/typhon/config.toml` (mode 0600).
-- HTTP requests use a configurable generic User-Agent (default `gcs-client/0.1`) and carry no user data.
+- HTTP requests use a configurable User-Agent (default `Typhon/0.1 (+https://github.com/aadi121205/Typhon)`) and carry no user data.
 - Dangerous actions (arm, disarm in flight, reboot, motor test, erase, flash) need explicit confirmation in the GUI and
   `--yes` or a prompt in the CLI.
 
